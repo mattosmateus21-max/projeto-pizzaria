@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <base href="/">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel da Cozinha - Dom Matos Pizzaria</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/cozinha.css">
+    <link rel="shortcut icon" href="imagens/favicon.ico" type="image/x-icon">
+</head>
+<body>
+    <main id="kitchenLogin" class="kitchen-login">
+        <section class="kitchen-login-card" aria-labelledby="kitchenLoginTitle">
+            <img class="kitchen-login-logo" src="imagens/logopizzaria.png" alt="Dom Matos Pizzaria">
+            <h1 id="kitchenLoginTitle">Acesso da equipe</h1>
+            <p>Entre com o e-mail e a senha cadastrados pela pizzaria.</p>
+            <form id="kitchenLoginForm">
+                <div class="mb-3">
+                    <label class="form-label" for="kitchenEmail">E-mail</label>
+                    <input class="form-control" id="kitchenEmail" name="email" type="email" autocomplete="username" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="kitchenPassword">Senha</label>
+                    <input class="form-control" id="kitchenPassword" name="password" type="password" autocomplete="current-password" required>
+                </div>
+                <p id="kitchenLoginMessage" class="kitchen-login-message" role="alert" hidden></p>
+                <button id="kitchenLoginButton" class="btn btn-danger w-100" type="submit">Entrar</button>
+            </form>
+        </section>
+    </main>
+
+    <div id="kitchenPanel" hidden>
+        <nav class="navbar navbar-dark bg-dark shadow-sm kitchen-header" aria-label="Cabeçalho do painel">
+            <div class="container-fluid kitchen-header-content">
+                <img src="imagens/logopizzaria.png" fetchpriority="high" alt="Dom Matos Pizzaria" class="header-logo">
+                <span class="navbar-brand mb-0 h1">Painel da Cozinha 🍕</span>
+                <button id="kitchenLogoutButton" class="btn btn-outline-light" type="button">Sair</button>
+            </div>
+        </nav>
+        <nav class="kitchen-nav-tabs" aria-label="Seções do painel">
+            <button class="tab-btn active" type="button" data-kitchen-tab="ativos" aria-pressed="true">Pedidos ativos</button>
+            <button class="tab-btn" type="button" data-kitchen-tab="comandas" aria-pressed="false">Comandas</button>
+            <button class="tab-btn" type="button" data-kitchen-tab="historico" aria-pressed="false">Histórico</button>
+            <button class="tab-btn" type="button" data-kitchen-tab="caixa" aria-pressed="false">Caixa</button>
+        </nav>
+
+        <section class="orders-overview" aria-label="Resumo de pedidos">
+            <div class="order-metric"><span>Ativos</span><strong id="activeOrdersCount">0</strong></div>
+            <div class="order-metric"><span>Pedidos/comandas concluídos</span><strong id="completedOrdersCount">0</strong></div>
+            <div class="order-metric"><span>Pagos</span><strong id="paidOrdersCount">0</strong></div>
+            <button id="orderAlertsButton" class="btn btn-sm btn-outline-secondary" type="button" aria-pressed="false" title="Ative o som e a vibração para novos pedidos">🔕 Ativar alertas</button>
+            <span id="orderAlertsStatus" class="visually-hidden" role="status" aria-live="polite"></span>
+        </section>
+
+        <main class="container kitchen-main">
+            <p id="cashFeedback" class="cash-feedback mb-3" role="status" hidden></p>
+            <section id="visao-ativos" data-kitchen-panel="ativos" aria-labelledby="activeOrdersTitle">
+                <h1 id="activeOrdersTitle" class="kitchen-page-title">Pedidos ativos</h1>
+                <p id="orderActionFeedback" class="command-action-feedback" role="status" hidden></p>
+                <div id="lista-pedidos" class="row">
+                    <div class="col-12 text-center text-muted py-5">
+                        <div class="spinner-border text-danger" role="status">
+                            <span class="visually-hidden">Carregando...</span>
+                        </div>
+                        <p class="mt-2">Conectando ao banco de dados de pedidos...</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="visao-comandas" data-kitchen-panel="comandas" aria-labelledby="openCommandsTitle" hidden>
+                <h1 id="openCommandsTitle" class="kitchen-page-title">Comandas</h1>
+                <section class="kitchen-commands" aria-labelledby="commandsTitle">
+                    <div class="kitchen-commands-heading">
+                        <div>
+                            <h2 id="commandsTitle">Comandas por mesa</h2>
+                            <p>Adicione pedidos e itens às comandas abertas e confirme os pagamentos das comandas fechadas.</p>
+                        </div>
+                    </div>
+                    <p id="commandCatalogStatus" class="command-catalog-status" role="status">Carregando itens do cardápio...</p>
+                    <p id="commandActionFeedback" class="command-action-feedback" role="status" hidden></p>
+                    <div id="lista-comandas" class="row g-3">
+                        <div class="col-12 text-muted">Carregando comandas...</div>
+                    </div>
+                </section>
+            </section>
+
+            <section id="visao-historico" data-kitchen-panel="historico" aria-labelledby="historyTitle" hidden>
+                <h1 id="historyTitle" class="kitchen-page-title">Histórico de pedidos e comandas</h1>
+                <section class="kitchen-commands" aria-labelledby="closedCommandsTitle">
+                    <div class="kitchen-commands-heading">
+                        <div>
+                            <h2 id="closedCommandsTitle">Comandas concluídas</h2>
+                            <p>Por padrão, são exibidas as comandas fechadas hoje. Use as datas para consultar outros dias.</p>
+                        </div>
+                    </div>
+                    <div id="filtrosHistoricoComandas" class="row g-3 mb-3">
+                        <div class="col-12 col-md-4">
+                            <label for="dataInicialComandas" class="form-label">A partir de</label>
+                            <input id="dataInicialComandas" class="form-control" type="date">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label for="dataFinalComandas" class="form-label">Até</label>
+                            <input id="dataFinalComandas" class="form-control" type="date">
+                        </div>
+                        <div class="col-12 col-md-4 d-flex align-items-end">
+                            <button id="limparFiltroComandas" class="btn btn-outline-secondary w-100" type="button">Hoje</button>
+                        </div>
+                    </div>
+                    <p id="commandHistoryFeedback" class="command-action-feedback" role="status" hidden></p>
+                    <div id="lista-comandas-historico" class="row g-3">
+                        <div class="col-12 text-muted">Carregando comandas concluídas...</div>
+                    </div>
+                </section>
+                <section aria-labelledby="completedOrdersTitle">
+                    <h2 id="completedOrdersTitle" class="kitchen-page-title">Pedidos concluídos</h2>
+                    <div id="filtrosHistorico" class="row g-3 mb-4">
+                        <div class="col-12 col-md-4">
+                            <label for="dataInicial" class="form-label">A partir de</label>
+                            <input id="dataInicial" class="form-control" type="date">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label for="dataFinal" class="form-label">Até</label>
+                            <input id="dataFinal" class="form-control" type="date">
+                        </div>
+                        <div class="col-12 col-md-4 d-flex align-items-end">
+                            <button id="limparFiltroDatas" class="btn btn-outline-secondary w-100" type="button">Hoje</button>
+                        </div>
+                    </div>
+                    <div id="lista-pedidos-historico" class="row">
+                        <div class="col-12 text-center text-muted py-5">
+                            <div class="spinner-border text-danger" role="status"><span class="visually-hidden">Carregando...</span></div>
+                            <p class="mt-2">Carregando pedidos concluídos...</p>
+                        </div>
+                    </div>
+                </section>
+            </section>
+
+            <section id="visao-caixa" data-kitchen-panel="caixa" aria-labelledby="cashTitle" hidden>
+                <h1 class="kitchen-page-title">Fechamento de caixa</h1>
+                <section class="kitchen-cash" aria-labelledby="cashTitle">
+                    <div class="kitchen-commands-heading">
+                        <div>
+                            <h2 id="cashTitle">Resumo das vendas pagas</h2>
+                            <p>Somente pagamentos confirmados entram no resumo. Faça também a conferência física do dinheiro.</p>
+                            <p class="small text-muted mb-0">Registre pagamentos de pedidos e comandas antes de fechar o caixa.</p>
+                            <p class="small text-muted mb-0">Se precisar lançar pagamentos pendentes ou corrigir a forma recebida, reabra o caixa de hoje. O fechamento anterior fica no histórico; os valores dos pedidos não são alterados.</p>
+                        </div>
+                        <div class="cash-date-field">
+                            <label class="visually-hidden" for="cashDate">Dia do caixa</label>
+                            <input class="form-control" id="cashDate" type="date">
+                        </div>
+                    </div>
+                    <div id="cashSummary" class="cash-summary" aria-live="polite">
+                        <p>Carregando pagamentos confirmados...</p>
+                    </div>
+                    <div class="cash-actions">
+                        <button id="reopenCashButton" class="btn btn-outline-warning" type="button" hidden>Reabrir caixa para edição</button>
+                        <button id="closeCashButton" class="btn btn-danger" type="button">Fechar caixa do dia</button>
+                    </div>
+                </section>
+            </section>
+        </main>
+    </div>
+
+    <!-- Chamando o script separado -->
+    <script type="module" src="/javascript/cozinha.js"></script>
+</body>
+</html>

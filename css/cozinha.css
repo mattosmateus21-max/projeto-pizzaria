@@ -1,0 +1,693 @@
+body {
+    background-color: #f4f6f9;
+    font-family: Arial, sans-serif;
+    min-width: 320px;
+}
+
+.kitchen-login {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    padding: 1.25rem;
+}
+
+.kitchen-login-card {
+    width: min(100%, 420px);
+    padding: clamp(1.25rem, 5vw, 2rem);
+    border: 1px solid #e1e4e8;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 1rem 2.5rem rgba(23, 25, 28, 0.12);
+}
+
+.kitchen-login-logo {
+    display: block;
+    width: min(46vw, 168px);
+    height: auto;
+    margin: 0 auto 1.25rem;
+    object-fit: contain;
+}
+
+.kitchen-login-card h1 {
+    margin-bottom: 0.5rem;
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.kitchen-login-card > p {
+    color: #6c757d;
+}
+
+.kitchen-login-card .form-control,
+.kitchen-login-card .btn {
+    min-height: 46px;
+}
+
+.kitchen-login-message {
+    color: #b02a37;
+    font-size: 0.9rem;
+}
+
+.kitchen-header {
+    padding: 0;
+    border-bottom: 4px solid #dc3545;
+    background: linear-gradient(120deg, #17191c, #343a40);
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.16);
+}
+
+.kitchen-header-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: min(100%, 1600px);
+    min-height: 88px;
+    margin: 0 auto;
+    padding: 1rem clamp(1rem, 4vw, 2.5rem);
+}
+
+.kitchen-header .navbar-brand {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: clamp(1.05rem, 2.5vw, 1.4rem);
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.kitchen-header-content > .btn {
+    flex: 0 0 auto;
+}
+
+.kitchen-header .header-logo {
+    display: block;
+    flex: 0 0 80px;
+    width: 80px;
+    height: 80px;
+    object-fit: contain;
+}
+
+.kitchen-header .navbar-brand::after {
+    display: block;
+    margin-top: 0.3rem;
+    color: #ced4da;
+    content: "Painel da cozinha e gestão de pedidos";
+    font-size: 0.82rem;
+    font-weight: 400;
+}
+
+.kitchen-main {
+    width: min(100% - 1.5rem, 1440px);
+    margin-top: clamp(1.25rem, 3vw, 2rem);
+    margin-bottom: 2rem;
+}
+
+.kitchen-page-title {
+    margin-bottom: 1.25rem;
+    color: #495057;
+    font-size: clamp(1.35rem, 3vw, 1.75rem);
+    font-weight: 700;
+}
+
+.kitchen-commands {
+    margin-bottom: 2rem;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    border: 1px solid #dee2e6;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 0.35rem 1rem rgba(23, 25, 28, 0.06);
+}
+
+.kitchen-cash {
+    margin-bottom: 1.5rem;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    border: 1px solid #dee2e6;
+    border-left: 5px solid #198754;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 0.35rem 1rem rgba(23, 25, 28, 0.06);
+}
+
+.kitchen-cash .kitchen-commands-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.cash-date-field {
+    width: min(100%, 220px);
+}
+
+.cash-date-field .form-control,
+.cash-actions .btn {
+    min-height: 44px;
+}
+
+.cash-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.cash-summary-card {
+    padding: 0.85rem;
+    border: 1px solid #e9ecef;
+    border-radius: 0.75rem;
+    background: #f8f9fa;
+}
+
+.cash-summary-card span {
+    display: block;
+    color: #6c757d;
+    font-size: 0.85rem;
+}
+
+.cash-summary-card strong {
+    display: block;
+    margin-top: 0.2rem;
+    color: #212529;
+    font-size: 1.1rem;
+}
+
+.cash-summary-total {
+    background: #e8f5ee;
+}
+
+.cash-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.cash-revision-history {
+    grid-column: 1 / -1;
+    color: #495057;
+    font-size: 0.9rem;
+}
+
+.cash-revision-history summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.cash-feedback {
+    margin: 0;
+    color: #146c43;
+    font-size: 0.9rem;
+}
+
+.cash-feedback.is-error {
+    color: #b02a37;
+}
+
+.kitchen-commands-heading h2 {
+    margin: 0;
+    color: #343a40;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.kitchen-commands-heading p,
+.command-catalog-status {
+    margin: 0.35rem 0 1rem;
+    color: #6c757d;
+    font-size: 0.9rem;
+}
+
+.command-action-feedback {
+    margin: -0.5rem 0 1rem;
+    color: #146c43;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.command-action-feedback.is-error {
+    color: #b02a37;
+}
+
+.command-card {
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid #e1e4e8;
+    border-radius: 0.85rem;
+    background: #fff;
+}
+
+.command-card-header,
+.command-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.8rem 1rem;
+    background: #f8f9fa;
+}
+
+.command-card-header h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.command-card-body {
+    padding: 1rem;
+}
+
+.command-items {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
+.command-items li {
+    margin-bottom: 0.4rem;
+    overflow-wrap: anywhere;
+}
+
+.command-item-note {
+    color: #6c757d;
+    font-size: 0.85rem;
+}
+
+.command-total {
+    margin: 1rem 0 0;
+    font-size: 1.1rem;
+    font-weight: 800;
+}
+
+.command-add-form {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) 76px minmax(0, 1.2fr) auto;
+    grid-template-areas:
+        "title title title title"
+        "product-label quantity-label border-label ."
+        "product quantity border add";
+    gap: 0.5rem;
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px solid #f1c1c5;
+    border-radius: 0.75rem;
+    background: #fff8f8;
+}
+
+.command-create-form {
+    display: grid;
+    grid-template-columns: minmax(110px, 0.8fr) minmax(180px, 2fr) 100px minmax(130px, 1fr) auto;
+    gap: 0.5rem;
+    align-items: end;
+    margin-bottom: 1rem;
+    padding: 1rem;
+    border: 1px solid #b6d4fe;
+    border-radius: 0.75rem;
+    background: #f5f9ff;
+}
+
+.command-create-form .command-add-title {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+}
+
+.command-create-field {
+    display: grid;
+    gap: 0.25rem;
+}
+
+.command-create-field label {
+    color: #495057;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.command-create-product {
+    grid-column: 2;
+}
+
+.command-create-crust {
+    grid-column: 4;
+}
+
+.command-create-form .form-control,
+.command-create-form .form-select,
+.command-create-form .btn {
+    min-height: 42px;
+}
+
+.command-add-title {
+    grid-area: title;
+    grid-column: 1 / -1;
+    margin: 0 0 0.25rem;
+    color: #842029;
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.command-add-form label {
+    align-self: end;
+    color: #495057;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.command-add-product-label {
+    grid-area: product-label;
+}
+
+.command-add-product {
+    grid-area: product;
+}
+
+.command-add-quantity-label {
+    grid-area: quantity-label;
+}
+
+.command-add-quantity {
+    grid-area: quantity;
+}
+
+.command-add-crust-label {
+    grid-area: border-label;
+}
+
+.command-add-crust {
+    grid-area: border;
+}
+
+.command-add-submit {
+    grid-area: add;
+    align-self: end;
+}
+
+.command-add-form .form-select,
+.command-add-form .form-control,
+.command-add-form .btn,
+.command-card-footer .btn {
+    min-height: 42px;
+}
+
+.command-card-footer {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    border-top: 1px solid #e9ecef;
+}
+
+.command-empty {
+    padding: 1rem;
+    border: 1px dashed #ced4da;
+    border-radius: 0.75rem;
+    color: #6c757d;
+    text-align: center;
+}
+
+.closed-commands {
+    margin-top: 1rem;
+    border-top: 1px solid #e9ecef;
+    padding-top: 1rem;
+}
+
+.closed-commands summary {
+    color: #495057;
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.command-history-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0.75rem;
+    border: 1px solid #e1e4e8;
+    border-radius: 0.75rem;
+}
+
+.command-history-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.command-history-card > div {
+    display: grid;
+}
+
+.command-history-info {
+    gap: 0.2rem;
+}
+
+.history-payment-form,
+.command-payment-form,
+.order-payment-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.6rem;
+}
+
+.history-payment-form .form-select,
+.command-payment-form .form-select,
+.order-payment-form .form-select {
+    flex: 1 1 140px;
+    min-width: 0;
+}
+
+.history-payment-form .btn,
+.command-payment-form .btn,
+.order-payment-form .btn {
+    min-height: 38px;
+}
+
+.command-history-card span {
+    color: #6c757d;
+    font-size: 0.8rem;
+}
+
+.kitchen-nav-tabs {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    width: min(100% - 1.5rem, 1440px);
+    margin: 1.25rem auto 0;
+}
+
+.tab-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    border: none;
+    border-radius: 0.75rem;
+    background-color: #e9ecef;
+    color: #343a40;
+    padding: 0.7rem 1.1rem;
+    cursor: pointer;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.tab-btn.active,
+.tab-btn:hover {
+    background-color: #dc3545;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.tab-btn:focus {
+    box-shadow: 0 0 0 0.25rem rgba(220, 53, 69, 0.25);
+}
+
+.tab-btn:focus-visible {
+    outline: 2px solid #212529;
+    outline-offset: 3px;
+}
+
+.orders-overview {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    width: min(100% - 1.5rem, 1440px);
+    margin: 0.75rem auto 0;
+    color: #6c757d;
+    font-size: 0.8rem;
+}
+
+.order-metric {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    padding: 0.3rem 0.55rem;
+    border: 1px solid #e1e4e8;
+    border-radius: 999px;
+    background: #fff;
+}
+
+.order-metric strong {
+    color: #343a40;
+    font-size: 0.9rem;
+}
+
+.orders-overview .btn {
+    min-height: 34px;
+}
+
+#filtrosHistorico:not([hidden]) {
+    padding: 1rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.85rem;
+    background-color: #fff;
+}
+
+#filtrosHistorico .form-control,
+#filtrosHistorico .btn {
+    min-height: 44px;
+}
+
+#lista-pedidos > [class*="col-"] {
+    min-width: 0;
+}
+
+#lista-pedidos .card {
+    overflow: hidden;
+    border-radius: 0.9rem;
+}
+
+#lista-pedidos .card-header {
+    gap: 0.75rem;
+}
+
+#lista-pedidos .card-header h5,
+#lista-pedidos .card-body {
+    overflow-wrap: anywhere;
+}
+
+.kitchen-card-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.kitchen-card-actions .btn {
+    min-height: 42px;
+    white-space: normal;
+}
+
+@media (max-width: 575.98px) {
+    .kitchen-header-content {
+        min-height: 76px;
+        gap: 0.6rem;
+        padding: 0.75rem;
+    }
+
+    .kitchen-header .header-logo {
+        flex-basis: 60px;
+        width: 60px;
+        height: 60px;
+    }
+
+    .kitchen-header .navbar-brand {
+        font-size: 1.05rem;
+    }
+
+    .kitchen-header .navbar-brand::after {
+        font-size: 0.75rem;
+    }
+
+    .kitchen-nav-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .tab-btn {
+        padding: 0.65rem 0.35rem;
+        font-size: 0.78rem;
+    }
+
+    .orders-overview {
+        justify-content: center;
+        gap: 0.35rem;
+        margin-top: 0.6rem;
+    }
+
+    .order-metric {
+        gap: 0.25rem;
+        padding: 0.25rem 0.45rem;
+    }
+
+    .orders-overview .btn {
+        padding: 0.3rem 0.45rem;
+        font-size: 0.75rem;
+    }
+
+    #filtrosHistorico:not([hidden]) {
+        padding: 0.85rem;
+    }
+
+    .kitchen-card-actions {
+        grid-template-columns: 1fr;
+    }
+
+    .command-add-form {
+        grid-template-columns: minmax(0, 1fr) 72px;
+        grid-template-areas:
+            "title title"
+            "product-label product-label"
+            "product product"
+            "quantity-label border-label"
+            "quantity border"
+            "add add";
+    }
+
+    .command-create-form {
+        grid-template-columns: minmax(0, 1fr) 72px;
+    }
+
+    .command-create-form .command-add-title,
+    .command-create-product,
+    .command-create-form button {
+        grid-column: 1 / -1;
+    }
+
+    .command-create-crust {
+        grid-column: 2;
+    }
+
+    .command-add-title {
+        grid-column: 1 / -1;
+    }
+
+    .kitchen-cash .kitchen-commands-heading {
+        align-items: stretch;
+    }
+
+    .cash-date-field {
+        width: 100%;
+    }
+}
+
+@media (min-width: 576px) and (max-width: 767.98px) {
+    .kitchen-header-content {
+        padding-right: 1.25rem;
+        padding-left: 1.25rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+}

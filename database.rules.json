@@ -1,0 +1,107 @@
+{
+  "rules": {
+    "funcionarios": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "pedidos": {
+      ".read": "auth != null && root.child('funcionarios').child(auth.uid).val() == true",
+      "$pedidoId": {
+        ".read": "auth != null && root.child('funcionarios').child(auth.uid).val() == true",
+        ".write": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || ($pedidoId.matches(/^[A-Za-z0-9_-]{20}$/) && !data.exists() && newData.exists() && newData.child('status').val() == 'Recebido')",
+        ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.hasChildren(['id', 'cliente', 'entrega', 'endereco', 'pagamento', 'itens', 'total', 'status', 'timestamp']) && newData.child('id').isString() && newData.child('id').val().length <= 16 && newData.child('cliente').isString() && newData.child('cliente').val().length > 0 && newData.child('cliente').val().length <= 100 && (newData.child('entrega').val() == 'Delivery' || newData.child('entrega').val() == 'Retirada') && newData.child('endereco').isString() && newData.child('endereco').val().length <= 300 && (newData.child('pagamento').val() == 'À vista' || newData.child('pagamento').val() == 'Cartão' || newData.child('pagamento').val() == 'Pix') && newData.child('total').isNumber() && newData.child('total').val() > 0 && newData.child('total').val() <= 1000000 && newData.child('status').val() == 'Recebido' && newData.child('timestamp').isNumber())",
+        "id": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length <= 16)"
+        },
+        "cliente": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length > 0 && newData.val().length <= 100)"
+        },
+        "entrega": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || newData.val() == 'Delivery' || newData.val() == 'Retirada'"
+        },
+        "endereco": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length <= 300)"
+        },
+        "mesa": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length <= 12)"
+        },
+        "pagamento": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || newData.val() == 'À vista' || newData.val() == 'Cartão' || newData.val() == 'Pix'"
+        },
+        "itens": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || newData.hasChildren()",
+          "$itemId": {
+            ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || ($itemId.matches(/^(0|[1-9][0-9]*)$/) && newData.hasChildren(['nome', 'preco', 'quantidade']) && newData.child('nome').isString() && newData.child('nome').val().length > 0 && newData.child('nome').val().length <= 180 && newData.child('preco').isNumber() && newData.child('preco').val() > 0 && newData.child('preco').val() <= 50000 && newData.child('quantidade').isNumber() && newData.child('quantidade').val() >= 1 && newData.child('quantidade').val() <= 20)",
+            "nome": {
+              ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length > 0 && newData.val().length <= 180)"
+            },
+            "preco": {
+              ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isNumber() && newData.val() > 0 && newData.val() <= 50000)"
+            },
+            "quantidade": {
+              ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 20)"
+            },
+            "size": {
+              ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length <= 40)"
+            },
+            "crust": {
+              ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length <= 40)"
+            },
+            "note": {
+              ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length <= 180)"
+            },
+            "$other": {
+              ".validate": "auth != null && root.child('funcionarios').child(auth.uid).val() == true"
+            }
+          }
+        },
+        "total": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isNumber() && newData.val() > 0 && newData.val() <= 1000000)"
+        },
+        "status": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || newData.val() == 'Recebido'"
+        },
+        "timestamp": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || newData.isNumber()"
+        },
+        "$other": {
+          ".validate": "auth != null && root.child('funcionarios').child(auth.uid).val() == true"
+        }
+      }
+    },
+    "rastreamento": {
+      ".read": "auth != null && root.child('funcionarios').child(auth.uid).val() == true",
+      "$pedidoId": {
+        ".read": "$pedidoId.matches(/^[A-Za-z0-9_-]{20}$/)",
+        ".write": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || ($pedidoId.matches(/^[A-Za-z0-9_-]{20}$/) && !data.exists() && newData.exists() && newData.child('status').val() == 'Recebido')",
+        ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.hasChildren(['id', 'status', 'timestamp']) && newData.child('id').isString() && newData.child('id').val().length <= 16 && newData.child('status').val() == 'Recebido' && newData.child('timestamp').isNumber())",
+        "id": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length <= 16)"
+        },
+        "status": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || newData.val() == 'Recebido'"
+        },
+        "pagamento": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || newData.val() == 'À vista' || newData.val() == 'Cartão' || newData.val() == 'Pix'"
+        },
+        "total": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isNumber() && newData.val() > 0 && newData.val() <= 1000000)"
+        },
+        "timestamp": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || newData.isNumber()"
+        },
+        "$other": {
+          ".validate": "auth != null && root.child('funcionarios').child(auth.uid).val() == true"
+        }
+      }
+    },
+    "comandas": {
+      ".read": "auth != null && root.child('funcionarios').child(auth.uid).val() == true",
+      ".write": "auth != null && root.child('funcionarios').child(auth.uid).val() == true"
+    },
+    "caixas": {
+      ".read": "auth != null && root.child('funcionarios').child(auth.uid).val() == true",
+      ".write": "auth != null && root.child('funcionarios').child(auth.uid).val() == true"
+    }
+  }
+}

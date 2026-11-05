@@ -1,0 +1,28 @@
+{
+  "hosting": {
+    "public": ".",
+    "rewrites": [
+      {
+        "source": "/cozinha.html",
+        "destination": "/html/cozinha.html"
+      },
+      {
+        "source": "/sw.js",
+        "destination": "/javascript/sw.js"
+      }
+    ],
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "firebase-debug.log",
+      "firebase-*.log",
+      "database.rules.json",
+      "database.rules.js*",
+      "*.md"
+    ]
+  },
+  "database": {
+    "rules": "database.rules.json"
+  }
+}
