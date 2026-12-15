@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <base href="/">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Painel da Cozinha - Dom Matos Pizzaria</title>
+    <title>Painel da Cozinha - Matos'Soft Pizzaria</title>
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/css/cozinha.css">
@@ -13,7 +13,7 @@
 <body>
     <main id="kitchenLogin" class="kitchen-login">
         <section class="kitchen-login-card" aria-labelledby="kitchenLoginTitle">
-            <img class="kitchen-login-logo" src="imagens/logopizzaria.png" alt="Dom Matos Pizzaria">
+            <img class="kitchen-login-logo" src="imagens/logo-inicio.png" alt="Matos'Soft Pizzaria">
             <h1 id="kitchenLoginTitle">Acesso da equipe</h1>
             <p>Entre com o e-mail e a senha cadastrados pela pizzaria.</p>
             <form id="kitchenLoginForm">
@@ -34,7 +34,7 @@
     <div id="kitchenPanel" hidden>
         <nav class="navbar navbar-dark bg-dark shadow-sm kitchen-header" aria-label="Cabeçalho do painel">
             <div class="container-fluid kitchen-header-content">
-                <img src="imagens/logopizzaria.png" fetchpriority="high" alt="Dom Matos Pizzaria" class="header-logo">
+                <img src="imagens/logo-inicio.png" fetchpriority="high" alt="Matos'Soft Pizzaria" class="header-logo">
                 <span class="navbar-brand mb-0 h1">Painel da Cozinha 🍕</span>
                 <button id="kitchenLogoutButton" class="btn btn-outline-light" type="button">Sair</button>
             </div>
@@ -50,7 +50,6 @@
             <div class="order-metric"><span>Ativos</span><strong id="activeOrdersCount">0</strong></div>
             <div class="order-metric"><span>Pedidos/comandas concluídos</span><strong id="completedOrdersCount">0</strong></div>
             <div class="order-metric"><span>Pagos</span><strong id="paidOrdersCount">0</strong></div>
-            <button id="orderAlertsButton" class="btn btn-sm btn-outline-secondary" type="button" aria-pressed="false" title="Ative o som e a vibração para novos pedidos">🔕 Ativar alertas</button>
             <span id="orderAlertsStatus" class="visually-hidden" role="status" aria-live="polite"></span>
         </section>
 
@@ -58,6 +57,32 @@
             <p id="cashFeedback" class="cash-feedback mb-3" role="status" hidden></p>
             <section id="visao-ativos" data-kitchen-panel="ativos" aria-labelledby="activeOrdersTitle">
                 <h1 id="activeOrdersTitle" class="kitchen-page-title">Pedidos ativos</h1>
+                <button id="activeOrderFiltersToggle" class="btn btn-outline-secondary mb-3" type="button" aria-expanded="false" aria-controls="activeOrderFilters">Filtrar</button>
+                <div id="activeOrderFilters" class="active-order-filters" role="search" aria-label="Buscar e filtrar pedidos ativos" hidden>
+                    <div class="active-order-filter-field active-order-search-field">
+                        <label for="activeOrderSearch">Buscar pedido</label>
+                        <input id="activeOrderSearch" class="form-control" type="search" placeholder="Número, cliente, mesa, telefone ou item" autocomplete="off">
+                    </div>
+                    <div class="active-order-filter-field">
+                        <label for="activeOrderTypeFilter">Tipo</label>
+                        <select id="activeOrderTypeFilter" class="form-select">
+                            <option value="todos">Todos os tipos</option>
+                            <option value="Delivery">Entrega</option>
+                            <option value="Retirada">Para viagem/retirada</option>
+                            <option value="Consumir no local">Consumo no local</option>
+                        </select>
+                    </div>
+                    <div class="active-order-filter-field">
+                        <label for="activeOrderStatusFilter">Status</label>
+                        <select id="activeOrderStatusFilter" class="form-select">
+                            <option value="todos">Todos os status</option>
+                            <option value="Recebido">Recebidos</option>
+                            <option value="Em preparação">Em preparação</option>
+                        </select>
+                    </div>
+                    <button id="clearActiveOrderFilters" class="btn btn-outline-secondary" type="button">Limpar filtros</button>
+                    <p id="activeOrderFilterSummary" class="active-order-filter-summary" role="status" aria-live="polite"></p>
+                </div>
                 <p id="orderActionFeedback" class="command-action-feedback" role="status" hidden></p>
                 <div id="lista-pedidos" class="row">
                     <div class="col-12 text-center text-muted py-5">
@@ -76,6 +101,7 @@
                         <div>
                             <h2 id="commandsTitle">Comandas por mesa</h2>
                             <p>Adicione pedidos e itens às comandas abertas e confirme os pagamentos das comandas fechadas.</p>
+                            <p>Ao selecionar uma pizza, escolha 1 sabor ou 2 sabores meio a meio. No meio a meio, o valor do sabor mais caro é aplicado.</p>
                         </div>
                     </div>
                     <p id="commandCatalogStatus" class="command-catalog-status" role="status">Carregando itens do cardápio...</p>
@@ -88,14 +114,15 @@
 
             <section id="visao-historico" data-kitchen-panel="historico" aria-labelledby="historyTitle" hidden>
                 <h1 id="historyTitle" class="kitchen-page-title">Histórico de pedidos e comandas</h1>
+                <button id="historyFiltersToggle" class="btn btn-outline-secondary mb-3" type="button" aria-expanded="false" aria-controls="filtrosHistoricoComandas filtrosHistorico">Filtrar</button>
                 <section class="kitchen-commands" aria-labelledby="closedCommandsTitle">
                     <div class="kitchen-commands-heading">
                         <div>
                             <h2 id="closedCommandsTitle">Comandas concluídas</h2>
-                            <p>Por padrão, são exibidas as comandas fechadas hoje. Use as datas para consultar outros dias.</p>
+                            <p>Por padrão, são exibidas as comandas fechadas hoje. Clique em Filtrar para escolher outras datas.</p>
                         </div>
                     </div>
-                    <div id="filtrosHistoricoComandas" class="row g-3 mb-3">
+                    <div id="filtrosHistoricoComandas" class="history-date-filters row g-3 mb-3" hidden>
                         <div class="col-12 col-md-4">
                             <label for="dataInicialComandas" class="form-label">A partir de</label>
                             <input id="dataInicialComandas" class="form-control" type="date">
@@ -115,7 +142,7 @@
                 </section>
                 <section aria-labelledby="completedOrdersTitle">
                     <h2 id="completedOrdersTitle" class="kitchen-page-title">Pedidos concluídos</h2>
-                    <div id="filtrosHistorico" class="row g-3 mb-4">
+                    <div id="filtrosHistorico" class="history-date-filters row g-3 mb-4" hidden>
                         <div class="col-12 col-md-4">
                             <label for="dataInicial" class="form-label">A partir de</label>
                             <input id="dataInicial" class="form-control" type="date">
@@ -162,6 +189,36 @@
                 </section>
             </section>
         </main>
+        <aside id="readyOrderAlerts" class="ready-order-alerts" aria-label="Avisos de pedidos prontos" hidden>
+            <ul id="readyOrderAlertsList" class="ready-order-alerts-list"></ul>
+        </aside>
+        <div id="kitchenToastRegion" class="kitchen-toast-region" aria-label="Avisos do painel"></div>
+        <dialog id="kitchenConfirmDialog" class="kitchen-confirm-dialog" aria-labelledby="kitchenConfirmTitle" aria-describedby="kitchenConfirmMessage">
+            <div class="kitchen-confirm-card">
+                <span class="kitchen-confirm-icon" aria-hidden="true">!</span>
+                <div class="kitchen-confirm-heading">
+                    <p>Confirmação</p>
+                    <h2 id="kitchenConfirmTitle">Deseja continuar?</h2>
+                </div>
+                <p id="kitchenConfirmMessage" class="kitchen-confirm-message"></p>
+                <div class="kitchen-confirm-actions">
+                    <button id="kitchenConfirmCancel" class="btn btn-outline-secondary" type="button">Voltar</button>
+                    <button id="kitchenConfirmAccept" class="btn btn-danger" type="button">Confirmar</button>
+                </div>
+            </div>
+        </dialog>
+        <dialog id="printMethodDialog" class="print-method-dialog" aria-labelledby="printMethodTitle" aria-describedby="printMethodDescription">
+            <section class="print-method-card">
+                <h2 id="printMethodTitle">Imprimir comanda</h2>
+                <p id="printMethodDescription">Escolha como enviar esta comanda para a impressora.</p>
+                <p id="printBluetoothStatus" class="print-method-status" aria-live="polite"></p>
+                <div class="print-method-actions">
+                    <button id="printBluetoothButton" class="btn btn-danger" type="button">Térmica Bluetooth (ESC/POS)</button>
+                    <button id="printBrowserButton" class="btn btn-outline-dark" type="button">Impressão do navegador (USB ou outra)</button>
+                    <button id="printMethodCancel" class="btn btn-link" type="button">Cancelar</button>
+                </div>
+            </section>
+        </dialog>
     </div>
 
     <!-- Chamando o script separado -->

@@ -1,0 +1,1 @@
+importScripts('/javascript/sw.js');

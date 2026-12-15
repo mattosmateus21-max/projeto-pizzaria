@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <base href="/">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#191919">
+    <title>Administração | Projeto Pizzaria</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/admin.css">
+    <link rel="shortcut icon" href="/imagens/favicon.ico" type="image/x-icon">
+</head>
+<body>
+    <main id="adminLoading" class="admin-loading" role="status">Verificando acesso...</main>
+    <div id="adminPanel" hidden>
+        <header class="admin-header">
+            <div class="container admin-header-content">
+                <div>
+                    <p class="eyebrow mb-1">Matos'Soft</p>
+                    <h1>Painel administrativo</h1>
+                </div>
+                <div class="d-flex gap-2 align-items-center">
+                    <a class="btn btn-outline-light" href="/index.html">Ver cardápio</a>
+                    <button id="adminLogout" class="btn btn-light" type="button">Sair</button>
+                </div>
+            </div>
+        </header>
+
+        <main class="container admin-main">
+            <div class="admin-tabs" role="tablist" aria-label="Gerenciamento" aria-orientation="horizontal">
+                <button id="adminTabProducts" class="admin-tab active" type="button" role="tab" data-admin-tab="products" aria-selected="true" aria-controls="adminPanelProducts" tabindex="0">Produtos</button>
+                <button id="adminTabOffers" class="admin-tab" type="button" role="tab" data-admin-tab="offers" aria-selected="false" aria-controls="adminPanelOffers" tabindex="-1">Ofertas</button>
+                <button id="adminTabCombos" class="admin-tab" type="button" role="tab" data-admin-tab="combos" aria-selected="false" aria-controls="adminPanelCombos" tabindex="-1">Combos</button>
+                <button id="adminTabCoupons" class="admin-tab" type="button" role="tab" data-admin-tab="coupons" aria-selected="false" aria-controls="adminPanelCoupons" tabindex="-1">Cupons</button>
+            </div>
+            <p id="adminFeedback" class="admin-feedback" role="status" aria-live="polite" hidden></p>
+
+            <section id="adminPanelProducts" role="tabpanel" aria-labelledby="adminTabProducts" tabindex="0" data-admin-panel="products">
+                <div id="catalogImportCard" class="admin-form card mb-4">
+                    <h2 class="h5">Catálogo atual do site</h2>
+                    <p class="mb-2">Importe uma vez os produtos que hoje estão fixos no código. Eles passarão a ser editáveis aqui, sem alterar o fluxo de compra.</p>
+                    <p id="catalogImportStatus" class="text-muted mb-3">Verificando catálogo...</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button id="importCatalogButton" class="btn btn-outline-danger" type="button" disabled>Importar catálogo atual</button>
+                        <button id="startEmptyCatalogButton" class="btn btn-outline-secondary" type="button" disabled>Iniciar catálogo vazio</button>
+                    </div>
+                    <small class="form-text mt-2">Para uma nova pizzaria, inicie vazio para ocultar os produtos de demonstração e cadastrar o próprio cardápio sem importação.</small>
+                </div>
+                <div class="admin-section-heading">
+                    <div>
+                        <h2>Cadastrar produto</h2>
+                        <p>Os produtos disponíveis aparecem automaticamente no cardápio. Use uma seção existente ou digite um novo nome.</p>
+                    </div>
+                    <button id="productFormToggle" class="btn btn-outline-danger" type="button" aria-expanded="false" aria-controls="productFormPanel">Mostrar formulário</button>
+                </div>
+                <div id="productFormPanel" hidden>
+                    <form id="productForm" class="admin-form card">
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6">
+                                <label class="form-label" for="productName">Nome</label>
+                                <input class="form-control" id="productName" name="name" maxlength="100" required>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label" for="productCategory">Categoria</label>
+                                <input class="form-control" id="productCategory" name="category" list="productCategories" maxlength="60" required placeholder="Ex.: Pizzas">
+                                <datalist id="productCategories"></datalist>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" for="productDescription">Descrição</label>
+                                <textarea class="form-control" id="productDescription" name="description" rows="2" maxlength="300"></textarea>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <label class="form-label" for="productPrice">Preço (R$)</label>
+                                <input class="form-control" id="productPrice" name="price" type="number" min="0.01" max="50000" step="0.01" required>
+                            </div>
+                            <div class="col-12 col-md-8">
+                                <label class="form-label" for="productImage">URL da imagem (opcional)</label>
+                                <input class="form-control" id="productImage" name="image" type="text" maxlength="1000" placeholder="/imagens/guarana.webp">
+                            </div>
+                            <div class="col-12 col-md-8 offset-md-4">
+                                <label class="form-label" for="productImageFile">Ou envie uma imagem</label>
+                                <input class="form-control" id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp">
+                                <small id="productImageUploadStatus" class="image-upload-status" role="status" aria-live="polite"></small>
+                            </div>
+                            <div class="col-12">
+                                <fieldset class="admin-additional-editor" id="newProductAdditionalEditor">
+                                    <legend>Adicionais disponíveis (opcional)</legend>
+                                    <div class="admin-additional-list"></div>
+                                    <button class="btn btn-outline-secondary btn-sm" type="button" data-action="add-additional">Adicionar adicional</button>
+                                </fieldset>
+                            </div>
+                        </div>
+                        <button class="btn btn-danger mt-3 align-self-start" type="submit">Cadastrar produto</button>
+                    </form>
+                </div>
+
+                <div class="admin-section-heading mt-5">
+                    <div>
+                        <h2>Cardápio</h2>
+                        <p>Edite nome, descrição, seção, imagem e preços. Produtos esgotados continuam salvos, mas não são vendidos.</p>
+                    </div>
+                    <button id="productCatalogToggle" class="btn btn-outline-danger" type="button" aria-expanded="false" aria-controls="productCatalogPanel">Mostrar cardápio</button>
+                </div>
+                <div id="productCatalogPanel" hidden>
+                    <button id="productFiltersToggle" class="btn btn-outline-secondary mb-3" type="button" aria-expanded="false" aria-controls="adminProductFilters">Filtrar</button>
+                    <div id="adminProductFilters" class="admin-product-filters" role="search" aria-label="Buscar e filtrar produtos" hidden>
+                        <div class="admin-product-filter-field">
+                            <label for="adminProductSearch">Buscar produto</label>
+                            <input id="adminProductSearch" class="form-control" type="search" placeholder="Nome, descrição ou seção" autocomplete="off">
+                        </div>
+                        <div class="admin-product-filter-field">
+                            <label for="adminProductCategoryFilter">Seção</label>
+                            <select id="adminProductCategoryFilter" class="form-select">
+                                <option value="">Todas as seções</option>
+                            </select>
+                        </div>
+                        <div class="admin-product-filter-field">
+                            <label for="adminProductAvailabilityFilter">Disponibilidade</label>
+                            <select id="adminProductAvailabilityFilter" class="form-select">
+                                <option value="all">Todos</option>
+                                <option value="available">Disponíveis</option>
+                                <option value="unavailable">Esgotados</option>
+                            </select>
+                        </div>
+                        <button id="clearAdminProductFilters" class="btn btn-outline-secondary" type="button">Limpar filtros</button>
+                        <p id="adminProductFilterSummary" class="admin-product-filter-summary" role="status" aria-live="polite"></p>
+                    </div>
+                    <div id="productsByCategory" class="admin-list">
+                        <p class="text-muted">Carregando produtos...</p>
+                    </div>
+                </div>
+
+                <div class="admin-section-heading mt-5">
+                    <div>
+                        <h2>Seções e carrosséis</h2>
+                        <p>Crie uma nova seção para organizar produtos em um carrossel próprio na página inicial.</p>
+                    </div>
+                    <button id="sectionsManagementToggle" class="btn btn-outline-danger" type="button" aria-expanded="false" aria-controls="sectionsManagementPanel">Gerenciar seções</button>
+                </div>
+                <div id="sectionsManagementPanel" hidden>
+                    <form id="sectionForm" class="admin-form card mb-3">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-12 col-md-8">
+                                <label class="form-label" for="sectionName">Nome da nova seção</label>
+                                <input class="form-control" id="sectionName" name="name" maxlength="60" required placeholder="Ex.: Pizzas especiais">
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <button class="btn btn-danger" type="submit">Criar seção</button>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="sectionsList" class="admin-list"></div>
+                </div>
+            </section>
+
+            <section id="adminPanelOffers" role="tabpanel" aria-labelledby="adminTabOffers" tabindex="0" data-admin-panel="offers" hidden>
+                <div class="admin-section-heading">
+                    <div>
+                        <h2>Criar oferta para um produto</h2>
+                        <p>Selecione um item que já existe no cardápio. A oferta aparece em destaque antes das categorias.</p>
+                    </div>
+                </div>
+                <form id="offerForm" class="admin-form card">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-7">
+                            <label class="form-label" for="offerProduct">Produto do cardápio</label>
+                            <input class="form-control mb-2" id="offerProductSearch" type="search" placeholder="Filtrar produtos do cardápio" autocomplete="off">
+                            <select class="form-select" id="offerProduct" name="product" required></select>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label" for="offerRegularPrice">Preço atual</label>
+                            <input class="form-control" id="offerRegularPrice" type="text" readonly>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="offerPrice">Preço da oferta (R$)</label>
+                            <input class="form-control" id="offerPrice" name="price" type="number" min="0.01" max="50000" step="0.01" required>
+                        </div>
+                    </div>
+                    <button class="btn btn-danger mt-3 align-self-start" type="submit">Publicar oferta</button>
+                </form>
+                <div class="admin-section-heading mt-5"><h2>Ofertas publicadas</h2></div>
+                <div id="offersList" class="admin-list"></div>
+            </section>
+
+            <section id="adminPanelCombos" role="tabpanel" aria-labelledby="adminTabCombos" tabindex="0" data-admin-panel="combos" hidden>
+                <div class="admin-section-heading">
+                    <div>
+                        <h2>Novo combo promocional</h2>
+                        <p>Monte um combo a partir de qualquer item do cardápio — inclusive produtos já existentes no site — e ajuste o preço promocional.</p>
+                    </div>
+                </div>
+                <form id="comboForm" class="admin-form card">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label" for="comboName">Nome do combo</label>
+                            <input class="form-control" id="comboName" name="name" maxlength="100" required placeholder="Combo Família">
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label" for="comboPrice">Preço promocional (R$)</label>
+                            <input class="form-control" id="comboPrice" name="price" type="number" min="0.01" max="50000" step="0.01" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="comboImage">URL da imagem (opcional)</label>
+                            <input class="form-control" id="comboImage" name="image" type="text" maxlength="1000" placeholder="/imagens/combo.webp">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="comboImageFile">Ou envie uma imagem</label>
+                            <input class="form-control" id="comboImageFile" type="file" accept="image/jpeg,image/png,image/webp">
+                            <small id="comboImageUploadStatus" class="image-upload-status" role="status" aria-live="polite"></small>
+                        </div>
+                        <div class="col-12">
+                            <fieldset class="border-0 p-0 m-0" aria-describedby="comboHelp">
+                                <legend class="form-label mb-2">Produtos que compõem o combo</legend>
+                                <input class="form-control mb-2" id="comboProductSearch" type="search" placeholder="Filtrar produtos do cardápio" autocomplete="off">
+                                <div class="combo-product-list" id="comboProducts" role="group" aria-label="Itens disponíveis para o combo"></div>
+                                <div id="comboHelp" class="form-text">Toque nos itens para selecionar um ou mais. O preço sugerido soma os valores atuais e você pode alterá-lo.</div>
+                            </fieldset>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="comboDescription">Descrição opcional</label>
+                            <textarea class="form-control" id="comboDescription" name="description" rows="2" maxlength="300"></textarea>
+                        </div>
+                    </div>
+                    <button class="btn btn-danger mt-3 align-self-start" type="submit">Criar combo</button>
+                </form>
+                <div class="admin-section-heading mt-5"><h2>Combos cadastrados</h2></div>
+                <div id="combosList" class="admin-list"></div>
+            </section>
+
+            <section id="adminPanelCoupons" role="tabpanel" aria-labelledby="adminTabCoupons" tabindex="0" data-admin-panel="coupons" hidden>
+                <div class="admin-section-heading">
+                    <div>
+                        <h2>Liberar cupom</h2>
+                        <p>Clientes podem aplicar cupons ativos no checkout. O desconto é calculado sobre os produtos, não sobre a entrega.</p>
+                    </div>
+                </div>
+                <form id="couponForm" class="admin-form card">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label" for="couponCode">Código</label>
+                            <input class="form-control" id="couponCode" name="code" maxlength="32" required placeholder="BEMVINDO10">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="couponType">Tipo de desconto</label>
+                            <select class="form-select" id="couponType" name="type">
+                                <option value="percentual">Percentual (%)</option>
+                                <option value="fixo">Valor fixo (R$)</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label" for="couponValue">Valor</label>
+                            <input class="form-control" id="couponValue" name="value" type="number" min="0.01" step="0.01" required>
+                        </div>
+                        <div class="col-12 col-md-3">
+                            <label class="form-label" for="couponMinOrder">Pedido mínimo (R$)</label>
+                            <input class="form-control" id="couponMinOrder" name="minimum" type="number" min="0" step="0.01" value="0">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label" for="couponExpiry">Validade (opcional)</label>
+                            <input class="form-control" id="couponExpiry" name="expiry" type="date">
+                        </div>
+                    </div>
+                    <button class="btn btn-danger mt-3 align-self-start" type="submit">Liberar cupom</button>
+                </form>
+                <div class="admin-section-heading mt-5"><h2>Cupons cadastrados</h2></div>
+                <div id="couponsList" class="admin-list"></div>
+            </section>
+        </main>
+        <dialog id="adminConfirmDialog" class="admin-confirm-dialog" aria-labelledby="adminConfirmTitle" aria-describedby="adminConfirmMessage">
+            <div class="admin-confirm-card">
+                <span class="admin-confirm-icon" aria-hidden="true">!</span>
+                <div class="admin-confirm-heading">
+                    <p>Confirmação</p>
+                    <h2 id="adminConfirmTitle">Deseja continuar?</h2>
+                </div>
+                <p id="adminConfirmMessage" class="admin-confirm-message"></p>
+                <div class="admin-confirm-actions">
+                    <button id="adminConfirmCancel" class="btn btn-outline-secondary" type="button">Cancelar</button>
+                    <button id="adminConfirmAccept" class="btn btn-danger" type="button">Confirmar</button>
+                </div>
+            </div>
+        </dialog>
+    </div>
+    <script type="module" src="/javascript/admin.js"></script>
+</body>
+</html>

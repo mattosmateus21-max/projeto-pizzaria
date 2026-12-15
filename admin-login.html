@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <base href="/">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Acesso administrativo | Projeto Pizzaria</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/admin.css">
+    <link rel="shortcut icon" href="/imagens/favicon.ico" type="image/x-icon">
+</head>
+<body class="login-page">
+    <main class="login-card card">
+        <img src="/imagens/logo-inicio.png" alt="Projeto Pizzaria" class="login-logo">
+        <h1>Entrar no painel</h1>
+        <p class="text-muted">Use uma conta autorizada pela pizzaria.</p>
+        <form id="adminLoginForm">
+            <div class="mb-3">
+                <label class="form-label" for="adminEmail">E-mail</label>
+                <input class="form-control" id="adminEmail" type="email" autocomplete="username" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="adminPassword">Senha</label>
+                <input class="form-control" id="adminPassword" type="password" autocomplete="current-password" required>
+            </div>
+            <p id="loginFeedback" class="admin-feedback" role="alert" hidden></p>
+            <button id="loginButton" class="btn btn-danger w-100" type="submit">Entrar</button>
+        </form>
+        <a class="login-back-link" href="/index.html">Voltar ao cardápio</a>
+    </main>
+    <script type="module" src="/javascript/admin-login.js"></script>
+</body>
+</html>

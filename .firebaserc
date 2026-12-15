@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "dom-matos-pizzaria"
-  }
+    "default": "projeto-pizzaria-8cc61"
+  },
+  "targets": {},
+  "etags": {}
 }

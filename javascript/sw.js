@@ -1,14 +1,28 @@
 // Define o nome do cache e os arquivos que serão armazenados para o funcionamento offline.
-const CACHE_NAME = 'Projeto-Pizzaria-cache-v2.8';
+const CACHE_NAME = 'Projeto-Pizzaria-cache-v3.13';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/css/style.css',
   '/javascript/script.js',
   '/javascript/firebase.js',
+  '/login.html',
+  '/javascript/customer-auth.js',
   '/endepagam.html',
   '/rastreio.html',
 ];
+const NETWORK_FIRST_PATHS = new Set([
+  '/',
+  '/index.html',
+  '/admin.html',
+  '/admin-login.html',
+  '/javascript/admin.js',
+  '/javascript/admin-login.js',
+  '/javascript/script.js',
+  '/javascript/customer-auth.js',
+  '/javascript/firebase.js',
+  '/javascript/firebase-config.local.js',
+]);
 
 // Armazena os recursos listados no cache quando o Service Worker é instalado.
 self.addEventListener('install', event => {
@@ -44,6 +58,26 @@ self.addEventListener('fetch', event => {
     return;
   }
   if (event.request.method !== 'GET') {
+    return;
+  }
+
+  if (NETWORK_FIRST_PATHS.has(requestUrl.pathname)) {
+    event.respondWith(
+      (async () => {
+        try {
+          const networkResponse = await fetch(event.request);
+          if (networkResponse.ok && event.request.destination !== 'document') {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(event.request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch (error) {
+          const cachedResponse = await caches.match(event.request);
+          if (cachedResponse) return cachedResponse;
+          throw error;
+        }
+      })()
+    );
     return;
   }
 

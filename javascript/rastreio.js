@@ -4,7 +4,7 @@ import { ref, onValue } from "https://www.gstatic.com/firebasejs/12.17.0/firebas
 
 const urlParams = new URLSearchParams(window.location.search);
 const pedidoId = urlParams.get('id');
-const chavePix = '+5587981215186';
+const chavePix = '+5587991683831';
 
 if (!pedidoId || !/^[A-Za-z0-9_-]{20}$/.test(pedidoId)) {
     alert('Link de rastreio inválido ou incompleto.');

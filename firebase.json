@@ -5,10 +5,6 @@
       {
         "source": "/cozinha.html",
         "destination": "/html/cozinha.html"
-      },
-      {
-        "source": "/sw.js",
-        "destination": "/javascript/sw.js"
       }
     ],
     "ignore": [
