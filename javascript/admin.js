@@ -345,6 +345,30 @@ function startListeners() {
         console.error('Erro ao carregar cupons:', error);
         notify('Não foi possível carregar cupons.', true);
     });
+    // edição de Evento de horario de funcionamento do estabelecimento
+    onValue(ref(db, 'configuracoes/funcionamento'), snapshot => {
+        const data = snapshot.val() || {
+            diasAbertos: [2, 3, 4, 5, 6, 0], //Padrão: terça a domingo
+            abertura: '18:00',
+            fechamento: '23:00',
+            textoExibicao: 'Terça a domingo, 18h às 23h. Segunda-feira fechada'
+        };
+
+        const form = document.getElementById('storeHoursForm');
+        if (!form) return;
+
+        const diasSet = new Set((data.diasAbertos || []).map(Number));
+        form.querySelectorAll('#storeDaysCheckboxes input[type="checkbox"]').forEach(cb => {
+            cb.checked = diasSet.has(Number(cb.value));
+        });
+
+        form.elements.openTime.value = data.abertura || '18:00';
+        form.element.closeTime.value = data.fechamento || '23:00';
+        form.element.displayText.value = data.textoExibicao || '';
+    }, error => {
+        console.error('Erro ao carregar horário:', error);
+        notify('Não foi possível carregar o horário de funcionamento.', true);
+    });
 }
 
 document.getElementById('productForm').addEventListener('submit', async event => {
@@ -1534,5 +1558,41 @@ document.getElementById('couponsList').addEventListener('click', async event => 
     } catch (error) {
         console.error('Erro ao alterar cupom:', error);
         notify('Não foi possível atualizar o cupom.', true);
+    }
+});
+// Edição do Evento de salvar
+document.getElementById('storeHoursForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+
+    try {
+        const diasAbertos = Array.from(
+            form.querySelectorAll('#storeDaysCheckboxes input[type="checkbox"]:checked'),
+            cb => Number(cb.value)
+        );
+        const abertura = form.elements.openTime.value;
+        const fechamento = form.elements.closeTime.value;
+        const textoExibicao = form.elements.displayText.value.trim();
+
+        if (!abertura || !fechamento || !textoExibicao) {
+            throw new Error('Preencha os horários de abertura, fechamento e o texto de exibição.');
+        }
+
+        await update(ref(db, 'configuracoes/funcionamento'), {
+            diasAbertos,
+            abertura,
+            fechamento,
+            textoExibicao,
+            atualizadoEm: Date.now()
+        });
+
+        notify('Horário de funcionamento atualizado com sucesso.');
+    } catch (error) {
+        console.error('Erro ao salvar horário:', error);
+        notify(error.message || 'Não foi possível salvar o horário.', true);
+    } finally {
+        button.disabled = false;
     }
 });

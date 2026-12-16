@@ -1,5 +1,5 @@
 // Define o nome do cache e os arquivos que serão armazenados para o funcionamento offline.
-const CACHE_NAME = 'Projeto-Pizzaria-cache-v3.13';
+const CACHE_NAME = 'Projeto-Pizzaria-cache-v3.14';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

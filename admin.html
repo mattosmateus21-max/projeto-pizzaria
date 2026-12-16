@@ -32,6 +32,7 @@
                 <button id="adminTabOffers" class="admin-tab" type="button" role="tab" data-admin-tab="offers" aria-selected="false" aria-controls="adminPanelOffers" tabindex="-1">Ofertas</button>
                 <button id="adminTabCombos" class="admin-tab" type="button" role="tab" data-admin-tab="combos" aria-selected="false" aria-controls="adminPanelCombos" tabindex="-1">Combos</button>
                 <button id="adminTabCoupons" class="admin-tab" type="button" role="tab" data-admin-tab="coupons" aria-selected="false" aria-controls="adminPanelCoupons" tabindex="-1">Cupons</button>
+                <button id="adminTabHours" class="admin-tab" type="button" role="tab" data-admin-tab="hours" aria-selected="false" aria-controls="adminPanelHours" tabindex="-1">Funcionamento</button> 
             </div>
             <p id="adminFeedback" class="admin-feedback" role="status" aria-live="polite" hidden></p>
 
@@ -264,6 +265,44 @@
                 </form>
                 <div class="admin-section-heading mt-5"><h2>Cupons cadastrados</h2></div>
                 <div id="couponsList" class="admin-list"></div>
+            </section>
+            <section id="adminPanelHours" role="tabpanel" aria-labelledby="adminTabHours" tabindex="0" data-admin-panel="hours" hidden>
+                <div class="admin-section-heading">
+                    <div>
+                        <h2>Horário de funcionamento</h2>
+                        <p>Defina os dias e horários em que a pizzaria aceita pedidos e o texto exibido no topo do cardápio.</p>
+                    </div>
+                </div>
+                <form id="storeHoursForm" class="admin-form card">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <span class="form-label d-block">Dias abertos</span>
+                            <div class="d-flex flex-wrap gap-3" id="storeDaysCheckboxes">
+                                <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" value="0"> Domingo</label>
+                                <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" value="1"> Segunda-feira</label>
+                                <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" value="2"> Terça-feira</label>
+                                <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" value="3"> Quarta-feira</label>
+                                <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" value="4"> Quinta-feira</label>
+                                <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" value="5"> Sexta-feira</label>
+                                <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" value="6"> Sábado</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="storeOpenTime">Abertura</label>
+                            <input class="form-control" type="time" id="storeOpenTime" name="openTime" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="storeCloseTime">Fechamento</label>
+                            <input class="form-control" type="time" id="storeCloseTime" name="closeTime" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="storeHoursText">Texto exibido no topo do site</label>
+                            <input class="form-control" type="text" id="storeHoursText" name="displayText" maxlength="120" placeholder="Terça a domingo, 18h às 23h. Segunda-feira fechada" required>
+                        </div>
+                        </div>
+                        <button class="btn btn-danger mt-3 align-self-start" type="submit">Salvar horário</button>
+                    </div>
+                </form>
             </section>
         </main>
         <dialog id="adminConfirmDialog" class="admin-confirm-dialog" aria-labelledby="adminConfirmTitle" aria-describedby="adminConfirmMessage">

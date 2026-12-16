@@ -1822,9 +1822,22 @@ function normalizeMenuText(value) {
     return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 }
 
+// Ediçao Do evento do horario de funcionamento do estabelecimento
 function initStoreStatus() {
     const status = document.getElementById('storeStatus');
     if (!status) return;
+
+    const labelEl = status.querySelector('.store-status-label');
+    const hoursEl = status.querySelector('.store-hours');
+
+    const dayMap = {sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+    let config = {
+        diasAbertos: [0, 2, 3, 4, 5, 6], //Dom ter a sáb (fecha seg)
+        abertura: '18:00',
+        fechamento: '23:00',
+        textoExibicao: 'Terça a domingo, 18h às 23h. Segunda-feira fechada'
+    };
 
     const updateStatus = function() {
         const parts = new Intl.DateTimeFormat('en-US', {
@@ -1834,15 +1847,47 @@ function initStoreStatus() {
             minute: '2-digit',
             hourCycle: 'h23'
         }).formatToParts(new Date());
+
         const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+        const currentDay = dayMap[values.weekday];
         const minutes = Number(values.hour) * 60 + Number(values.minute);
-        const isOpen = values.weekday !== 'Mon' && minutes >= 17 * 60 && minutes < 23 * 60;
+
+        const [hAbre, mAbre] = (config.abertura || '18:00').split(':').map(Number);
+        const [hFecha, mFecha] = (config.fechamento || '23:00').split(':').map(Number);
+        const openMin = hAbre * 60 + mAbre;
+        const closeMin = hFecha * 60 + mFecha;
+        const openDays = Array.isArray(config.diasAbertos) ? config.diasAbertos.map(Number) : [];
+
+        let isOpen = false;
+        if (openDays.length > 0 && Number.isFinite(openMin) && Number.isFinite(closeMin)) {
+            if (closeMin > openMin) {
+                //Horario no mesmo dia
+                isOpen = openDays.includes(currentDay) && minutes >= openMin && minutes < closeMin;
+            } else if (closeMin < openMin) {
+                //Horario que passa da meia noite
+                const previousDay = (currentDay + 6) % 7;
+                isOpen = (openDays.includes(currentDAy) && minutes >= openMin) ||
+                         (openDays.includes(previousDay) && minutes < closeMin); 
+            }
+        }
 
         status.classList.toggle('is-open', isOpen);
         status.classList.toggle('is-closed', !isOpen);
-        status.querySelector('.store-status-label').textContent = isOpen ? 'Aberto agora' : 'Fechado agora';
+        if (labelEl) labelEl.textContent = isOpen ? 'Aberto agora' : 'Fechado agora';
+        if (hoursEl && config.textoExibicao) hoursEl.textContent = config.textoExibicao;
     };
 
+    //Executa as alterações salvas pelo painel administrativo em tempo real
+    onValue(ref(db, 'configuracoes/funcionamento'), snapshot => {
+        if (snapshot.exists()) {
+            config = { ...config, ...snapshot.val() };
+        }
+        updateStatus();
+    }, error => {
+        console.error('Erro ao carregar horário de funcionamento:', error);
+        updateStatus();
+    });
+    
     updateStatus();
     window.setInterval(updateStatus, 60 * 1000);
 }
