@@ -1,0 +1,92 @@
+:root {
+    --cor-tema: #1e4a57;
+    --cor-tema-escuro: #153d1f;
+    --cor-tema-suave: rgba(27, 61, 38, 0.1);
+}
+
+.mobile-bottom-nav {
+    display: none;
+}
+
+@media (max-width: 599px) {
+    body {
+        padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
+
+    .mobile-bottom-nav {
+        position: fixed;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 1090;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.35rem;
+        padding: 0.4rem 0.75rem calc(0.45rem + env(safe-area-inset-bottom));
+        border-top: 1px solid #eadfdd;
+        background: rgba(255, 255, 255, 0.97);
+        box-shadow: 0 -0.3rem 1rem rgba(52, 24, 20, 0.08);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+    }
+
+    .mobile-bottom-nav-link {
+        position: relative;
+        display: flex;
+        min-width: 0;
+        min-height: 3.4rem;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.15rem;
+        border-radius: 0.75rem;
+        color: #665c59;
+        font-size: 0.72rem;
+        font-weight: 700;
+        line-height: 1.1;
+        text-decoration: none;
+        transition: background-color 0.18s ease, color 0.18s ease;
+    }
+
+    .mobile-bottom-nav-link svg {
+        width: 1.35rem;
+        height: 1.35rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.8;
+    }
+
+    .mobile-bottom-nav-link:hover,
+    .mobile-bottom-nav-link:focus-visible {
+        color: var(--cor-tema-escuro, #153d1f);
+        text-decoration: none;
+    }
+
+    .mobile-bottom-nav-link:focus-visible {
+        outline: 2px solid var(--cor-tema, #1e4a57);
+        outline-offset: 2px;
+    }
+
+    .mobile-bottom-nav-link.is-active {
+        background: var(--cor-tema-suave, rgba(27, 61, 38, 0.1));
+        color: var(--cor-tema-escuro, #153d1f);
+    }
+
+    .mobile-bottom-nav-link.is-active::before {
+        position: absolute;
+        top: -0.4rem;
+        width: 1.5rem;
+        height: 0.2rem;
+        border-radius: 0 0 999px 999px;
+        background: var(--cor-tema, #1e4a57);
+        content: "";
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mobile-bottom-nav-link {
+        transition: none;
+    }
+}

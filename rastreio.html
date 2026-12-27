@@ -8,53 +8,91 @@
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/css/rastreio.css">
+    <link rel="stylesheet" href="/css/mobile-navigation.css">
     <link rel="shortcut icon" href="imagens/favicon.ico" type="image/x-icon">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="/imagens/icon-192.png">
+    <meta name="theme-color" id="theme-color-meta" content=" #1e4a57">
 </head>
 <body>
 
     <div class="container">
         <div class="tracker-card text-center">
-            <img src="imagens/logo-inicio.png" fetchpriority="high" alt="LogoPizzaria" class="header-logo">
-            <h4>Acompanhamento do Pedido</h4>
-            <h5 id="num-pedido" class="text-muted mb-4">Carregando ID do pedido...</h5>
-            
-            <div class="alert alert-secondary">
-                Status Atual: <strong id="status-texto" class="text-dark">Aguardando conexão...</strong>
-            </div>
-            
-            <!-- Barra de Progresso Visual / Timeline -->
-            <div class="progress my-4" style="height: 30px;">
-                <div id="barra-progresso" class="progress-bar progress-bar-striped progress-bar-animated bg-warning text-dark fw-bold" role="progressbar" style="width: 20%;" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100">Recebido</div>
-            </div>
-
-            <hr class="my-4">
-
-            <div class="text-start">
-                <h6 class="fw-bold">Privacidade:</h6>
-                <p id="detalhes-pedido" class="text-muted">Buscando o status do pedido...</p>
-            </div>
-
-            <section id="pixPaymentSection" class="alert alert-info text-start d-none" aria-labelledby="pixPaymentTitle">
-                <h5 id="pixPaymentTitle">Pagamento via Pix</h5>
-                <p class="mb-1">Valor do pedido: <strong id="pixAmount"></strong></p>
-                <p class="mb-1">Recebedor: <strong>xxxxxxxxxx</strong></p>
-                <label class="form-label mb-1" for="pixKey">Chave Pix (celular)</label>
-                <div class="input-group">
-                    <input id="pixKey" class="form-control" type="text" readonly aria-label="Chave Pix da pizzaria">
-                    <button id="copyPixButton" class="btn btn-outline-primary" type="button">Copiar chave Pix</button>
-                </div>
-                <p id="pixCopyFeedback" class="small mb-0 mt-2" aria-live="polite"></p>
+            <img src="#" fetchpriority="high" alt="LogoPizzaria" class="header-logo">
+            <section id="trackingLinkHelp" class="tracking-link-help" aria-labelledby="trackingLinkHelpTitle" hidden>
+                <h1 id="trackingLinkHelpTitle">Acompanhe seu pedido</h1>
+                <p>Para ver o status, abra o link de acompanhamento enviado após a confirmação do pedido.</p>
+                <a href="/index.html" class="btn btn-primary">Voltar ao cardápio</a>
             </section>
 
-            <a id="sendOrderWhatsApp" class="btn btn-success d-none mb-3" href="#" target="_blank" rel="noopener noreferrer">
-                Confirmar Pedido via WhatsApp
-            </a>
+            <div id="trackingDetails">
+                <h4>Acompanhamento do Pedido</h4>
+                <h5 id="num-pedido" class="text-muted mb-4">Carregando ID do pedido...</h5>
 
-            <div class="mt-4">
-                <a href="index.html" class="btn btn-outline-dark btn-sm">Voltar para o Início</a>
+                <div class="alert alert-secondary">
+                    Status Atual: <strong id="status-texto" class="text-dark">Aguardando conexão...</strong>
+                </div>
+
+                <div class="progress my-4" style="height: 30px;" hidden>
+                    <div id="barra-progresso" class="progress-bar progress-bar-striped progress-bar-animated bg-warning text-dark fw-bold" role="progressbar" style="width: 20%;" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100">Recebido</div>
+                </div>
+                <ol id="orderTimeline" class="order-timeline" aria-label="Etapas do pedido" hidden>
+                    <li><span aria-hidden="true">✓</span><strong>Recebido</strong></li>
+                    <li><span aria-hidden="true">♨</span><strong>Em preparação</strong></li>
+                    <li><span aria-hidden="true">★</span><strong id="orderTimelineFinal">Pronto ou em entrega</strong></li>
+                </ol>
+
+                <hr class="my-4">
+
+                <div class="text-start">
+                    <h6 class="fw-bold">Privacidade:</h6>
+                    <p id="detalhes-pedido" class="text-muted">Buscando o status do pedido...</p>
+                </div>
+
+                <section id="pixPaymentSection" class="alert alert-info text-start d-none" aria-labelledby="pixPaymentTitle">
+                    <h5 id="pixPaymentTitle">Pagamento via Pix</h5>
+                    <p class="mb-1">Valor do pedido: <strong id="pixAmount"></strong></p>
+                    <p class="mb-1">Recebedor: <strong>Gabriel Barbosa de Lima</strong></p>
+                    <label class="form-label mb-1" for="pixKey">Chave Pix (celular)</label>
+                    <div class="input-group">
+                        <input id="pixKey" class="form-control" type="text" readonly aria-label="Chave Pix da pizzaria">
+                        <button id="copyPixButton" class="btn btn-outline-primary" type="button">Copiar chave Pix</button>
+                    </div>
+                    <p id="pixCopyFeedback" class="small mb-0 mt-2" aria-live="polite"></p>
+                </section>
+
+                <a id="sendOrderWhatsApp" class="btn btn-success d-none mb-3" href="#" target="_blank" rel="noopener noreferrer">
+                    Confirmar Pedido via WhatsApp
+                </a>
+
+                <div class="mt-4">
+                    <a href="index.html" class="btn btn-outline-dark btn-sm">Voltar para o Início</a>
+                </div>
             </div>
         </div>
     </div>
+    <nav class="mobile-bottom-nav" aria-label="Navegação inferior">
+        <a class="mobile-bottom-nav-link" href="/index.html">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+            </svg>
+            <span>Início</span>
+        </a>
+        <a class="mobile-bottom-nav-link is-active" href="/rastreio.html" aria-current="page">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M6 3.5A2.5 2.5 0 0 1 8.5 1h7A2.5 2.5 0 0 1 18 3.5V22l-3-2-3 2-3-2-3 2z"/>
+                <path d="M9 7h6M9 11h6M9 15h3"/>
+            </svg>
+            <span>Pedidos</span>
+        </a>
+        <a class="mobile-bottom-nav-link" href="/conta.html">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M4 21a8 8 0 0 1 16 0z"/>
+            </svg>
+            <span>Conta</span>
+        </a>
+    </nav>
     <script type="module" src="/javascript/rastreio.js"></script>
 </body>
 </html>

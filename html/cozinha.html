@@ -4,16 +4,18 @@
     <meta charset="UTF-8">
     <base href="/">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Painel da Cozinha - Matos'Soft Pizzaria</title>
+    <meta name="theme-color" id="theme-color-meta" content="#1e4a57">
+    <title>Painel da Cozinha - Matos'Soft</title>
+    <link rel="manifest" href="/manifest-cozinha.json">
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/css/cozinha.css">
-    <link rel="shortcut icon" href="imagens/favicon.ico" type="image/x-icon">
+    <link rel="shortcut icon" href="/imagens/favicon.ico" type="image/x-icon">
 </head>
 <body>
     <main id="kitchenLogin" class="kitchen-login">
         <section class="kitchen-login-card" aria-labelledby="kitchenLoginTitle">
-            <img class="kitchen-login-logo" src="imagens/logo-inicio.png" alt="Matos'Soft Pizzaria">
+            <img class="kitchen-login-logo" src="#" alt="Matos'Soft">
             <h1 id="kitchenLoginTitle">Acesso da equipe</h1>
             <p>Entre com o e-mail e a senha cadastrados pela pizzaria.</p>
             <form id="kitchenLoginForm">
@@ -34,7 +36,7 @@
     <div id="kitchenPanel" hidden>
         <nav class="navbar navbar-dark bg-dark shadow-sm kitchen-header" aria-label="Cabeçalho do painel">
             <div class="container-fluid kitchen-header-content">
-                <img src="imagens/logo-inicio.png" fetchpriority="high" alt="Matos'Soft Pizzaria" class="header-logo">
+                <img src="#" fetchpriority="high" alt="Matos'Soft" class="header-logo">
                 <span class="navbar-brand mb-0 h1">Painel da Cozinha 🍕</span>
                 <button id="kitchenLogoutButton" class="btn btn-outline-light" type="button">Sair</button>
             </div>
@@ -57,6 +59,11 @@
             <p id="cashFeedback" class="cash-feedback mb-3" role="status" hidden></p>
             <section id="visao-ativos" data-kitchen-panel="ativos" aria-labelledby="activeOrdersTitle">
                 <h1 id="activeOrdersTitle" class="kitchen-page-title">Pedidos ativos</h1>
+                <div id="quickOrderFilters" class="quick-order-filters" aria-label="Filtros rápidos de pedidos">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-quick-status="todos" aria-pressed="true">Todos</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-quick-status="Recebido" aria-pressed="false">Recebidos</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-quick-status="Em preparação" aria-pressed="false">Em preparação</button>
+                </div>
                 <button id="activeOrderFiltersToggle" class="btn btn-outline-secondary mb-3" type="button" aria-expanded="false" aria-controls="activeOrderFilters">Filtrar</button>
                 <div id="activeOrderFilters" class="active-order-filters" role="search" aria-label="Buscar e filtrar pedidos ativos" hidden>
                     <div class="active-order-filter-field active-order-search-field">
@@ -193,6 +200,19 @@
             <ul id="readyOrderAlertsList" class="ready-order-alerts-list"></ul>
         </aside>
         <div id="kitchenToastRegion" class="kitchen-toast-region" aria-label="Avisos do painel"></div>
+        <dialog id="kitchenShareDialog" class="kitchen-share-dialog" aria-labelledby="kitchenShareTitle" aria-describedby="kitchenShareDescription">
+            <section class="kitchen-share-card">
+                <h2 id="kitchenShareTitle">Compartilhar localização</h2>
+                <p id="kitchenShareDescription">O compartilhamento automático não está disponível. Selecione o texto para copiar ou envie pelo WhatsApp.</p>
+                <label for="kitchenShareText">Endereço e link do mapa</label>
+                <textarea id="kitchenShareText" class="form-control" rows="4" readonly></textarea>
+                <div class="kitchen-share-actions">
+                    <button id="kitchenShareCopyButton" class="btn btn-danger" type="button">Copiar texto</button>
+                    <a id="kitchenShareWhatsAppLink" class="btn btn-outline-success" href="#" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
+                    <button id="kitchenShareCloseButton" class="btn btn-outline-secondary" type="button">Fechar</button>
+                </div>
+            </section>
+        </dialog>
         <dialog id="kitchenConfirmDialog" class="kitchen-confirm-dialog" aria-labelledby="kitchenConfirmTitle" aria-describedby="kitchenConfirmMessage">
             <div class="kitchen-confirm-card">
                 <span class="kitchen-confirm-icon" aria-hidden="true">!</span>

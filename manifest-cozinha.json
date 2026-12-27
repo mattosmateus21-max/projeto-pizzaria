@@ -1,0 +1,25 @@
+{
+  "id": "/html/cozinha.html",
+  "name": "Matos'Soft Cozinha",
+  "short_name": "Cozinha",
+  "description": "Painel de pedidos e comandas da Matos'Soft.",
+  "start_url": "/html/cozinha.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1b3d26",
+  "theme_color": "#1b3d26",
+  "icons": [
+    {
+      "src": "/imagens/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/imagens/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

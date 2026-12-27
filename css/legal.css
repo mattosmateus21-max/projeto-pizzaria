@@ -1,0 +1,30 @@
+body {
+    background: #f5f6f7;
+    color: #24292f;
+}
+
+.legal-page {
+    width: min(900px, calc(100% - 2rem));
+    margin: 0 auto;
+    padding: 2rem 0;
+}
+
+.legal-card {
+    border: 1px solid #dee2e6;
+    border-radius: 1rem;
+    box-shadow: 0 0.75rem 2rem #0000000d;
+}
+
+.legal-card h2 {
+    margin-top: 1.75rem;
+    font-size: 1.2rem;
+}
+
+.legal-card li {
+    margin-bottom: 0.5rem;
+}
+
+.legal-updated {
+    color: #6c757d;
+    font-size: 0.9rem;
+}

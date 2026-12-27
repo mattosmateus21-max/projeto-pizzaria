@@ -2,6 +2,7 @@
 import { app, db } from './firebase.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js";
 import { ref, get, onValue, update, push, runTransaction } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
+import './tema.js';
 
 const auth = getAuth(app);
 const pedidosRef = ref(db, 'pedidos');
@@ -15,6 +16,14 @@ const DEFAULT_PRODUCT_EXTRAS = [
     { nome: 'Milho', preco: 2 },
     { nome: 'Azeitona', preco: 2.5 }
 ];
+
+// Configuração da impressora Elgin i8 (80mm / 48 colunas) e impressão automática
+const LARGURA_COMANDA = 48;
+const LARGURA_COMANDA_NAVEGADOR = 40;
+const IMPRESSAO_AUTOMATICA_ATIVA = true; // Mude para false se quiser pausar
+let idsPedidosJaImpressosAuto = new Set();
+let filaImpressaoAuto = [];
+let imprimindoAutomatico = false;
 
 let filtroAtual = 'ativos';
 let ultimosDadosRecebidos = null;
@@ -58,6 +67,11 @@ const printBluetoothButton = document.getElementById('printBluetoothButton');
 const printBrowserButton = document.getElementById('printBrowserButton');
 const printMethodCancel = document.getElementById('printMethodCancel');
 const printBluetoothStatus = document.getElementById('printBluetoothStatus');
+const kitchenShareDialog = document.getElementById('kitchenShareDialog');
+const kitchenShareText = document.getElementById('kitchenShareText');
+const kitchenShareCopyButton = document.getElementById('kitchenShareCopyButton');
+const kitchenShareWhatsAppLink = document.getElementById('kitchenShareWhatsAppLink');
+const kitchenShareCloseButton = document.getElementById('kitchenShareCloseButton');
 
 const BLE_PRINTER_SERVICE_UUIDS = [
     '000018f0-0000-1000-8000-00805f9b34fb',
@@ -73,6 +87,12 @@ const CP860_BYTES = new Map([
     ['\u00C0', 0x91]
 ]);
 
+/**
+ * Executa a rotina da função mostrarAviso, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mensagem Dado utilizado pela função.
+ * @param {unknown} tipo Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function mostrarAviso(mensagem, tipo = 'info') {
     const aviso = document.createElement('div');
     aviso.className = `kitchen-toast kitchen-toast--${tipo}`;
@@ -89,6 +109,10 @@ function mostrarAviso(mensagem, tipo = 'info') {
     fechar.textContent = '×';
 
     let temporizador;
+    /**
+     * Define a função constante dispensar, usada como operação do fluxo da aplicação.
+     * @returns {unknown} Resultado produzido pela função.
+     */
     const dispensar = () => {
         window.clearTimeout(temporizador);
         aviso.classList.remove('is-visible');
@@ -103,6 +127,94 @@ function mostrarAviso(mensagem, tipo = 'info') {
     temporizador = window.setTimeout(dispensar, tipo === 'error' ? 10000 : 7000);
 }
 
+/**
+ * Executa a rotina da função abrirDialogoCompartilhar, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} texto Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function abrirDialogoCompartilhar(texto) {
+    if (!kitchenShareDialog || typeof kitchenShareDialog.showModal !== 'function') {
+        window.prompt('Copie o texto para compartilhar a localização:', texto);
+        return;
+    }
+
+    kitchenShareText.value = texto;
+    kitchenShareWhatsAppLink.href = `https://wa.me/?text=${encodeURIComponent(texto)}`;
+    kitchenShareDialog.showModal();
+    kitchenShareText.focus();
+    kitchenShareText.select();
+}
+
+/**
+ * Executa a rotina da função copiarTextoCompartilhamento, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+async function copiarTextoCompartilhamento() {
+    const texto = kitchenShareText.value;
+    try {
+        if (typeof navigator.clipboard?.writeText !== 'function') {
+            throw new Error('A cópia automática não está disponível neste navegador.');
+        }
+        await navigator.clipboard.writeText(texto);
+        kitchenShareDialog.close();
+        mostrarAviso('Localização copiada. Cole no app de entrega ou WhatsApp.', 'success');
+    } catch (error) {
+        console.warn('Não foi possível copiar a localização automaticamente:', error);
+        kitchenShareText.focus();
+        kitchenShareText.select();
+        kitchenShareText.setSelectionRange(0, texto.length);
+        mostrarAviso('Texto selecionado. Copie manualmente e cole no app desejado.', 'warning');
+    }
+}
+
+/**
+ * Executa a rotina da função compartilharLocalizacao, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} button Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+async function compartilharLocalizacao(button) {
+    const url = button.dataset.url;
+    const idPedido = button.dataset.pedido;
+    const texto = `Entrega ${idPedido}\n${button.dataset.endereco}\n${url}`;
+
+    if (typeof navigator.share === 'function') {
+        try {
+            await navigator.share({
+                title: `Localização ${idPedido}`,
+                text: texto,
+                url
+            });
+            return;
+        } catch (error) {
+            if (error?.name === 'AbortError') return;
+            console.warn('O compartilhamento nativo falhou:', error);
+        }
+    }
+
+    if (typeof navigator.clipboard?.writeText === 'function') {
+        try {
+            await navigator.clipboard.writeText(texto);
+            mostrarAviso('Localização copiada. Cole no app de entrega ou WhatsApp.', 'success');
+            return;
+        } catch (error) {
+            console.warn('Não foi possível copiar a localização automaticamente:', error);
+        }
+    }
+
+    abrirDialogoCompartilhar(texto);
+}
+
+kitchenShareCopyButton?.addEventListener('click', copiarTextoCompartilhamento);
+kitchenShareCloseButton?.addEventListener('click', () => kitchenShareDialog.close());
+
+/**
+ * Executa a rotina da função confirmarAcao, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mensagem Dado utilizado pela função.
+ * @param {unknown} titulo Dado utilizado pela função.
+ * @param {unknown} textoConfirmar Dado utilizado pela função.
+ * @param {unknown} tom Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function confirmarAcao(mensagem, { titulo = 'Confirmar ação', textoConfirmar = 'Confirmar', tom = 'warning' } = {}) {
     kitchenConfirmTitle.textContent = titulo;
     kitchenConfirmMessage.textContent = mensagem;
@@ -204,6 +316,9 @@ onAuthStateChanged(auth, async (user) => {
         ultimosDadosRecebidos = null;
         idsAnterioresPedidos = null;
         idsPedidosNovos.clear();
+        idsPedidosJaImpressosAuto.clear();
+        filaImpressaoAuto = [];
+        imprimindoAutomatico = false;
         pedidosComStatusEmAtualizacao.clear();
         idsAlertasProntosVistos.clear();
         alertasProntosInicializados = false;
@@ -240,6 +355,11 @@ onAuthStateChanged(auth, async (user) => {
     }
 });
 
+/**
+ * Executa a rotina da função mensagemErroLogin, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} error Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function mensagemErroLogin(error) {
     if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
         return 'E-mail ou senha incorretos.';
@@ -256,6 +376,10 @@ function mensagemErroLogin(error) {
     return 'Não foi possível entrar. Verifique seus dados ou tente novamente mais tarde.';
 }
 
+/**
+ * Executa a rotina da função iniciarPainelAutorizado, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function iniciarPainelAutorizado() {
     if (painelInicializado) return;
     painelInicializado = true;
@@ -317,6 +441,10 @@ function iniciarPainelAutorizado() {
     carregarCatalogoCardapio();
 }
 
+/**
+ * Executa a rotina da função limparDadosPainel, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function limparDadosPainel() {
     [
         'lista-pedidos',
@@ -350,6 +478,10 @@ function limparDadosPainel() {
     alertasProntosInicializados = false;
 }
 
+/**
+ * Executa a rotina da função migrarRastreiosLegados, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function migrarRastreiosLegados() {
     const rastreamentoRef = ref(db, 'rastreamento');
     const [pedidosSnapshot, rastreiosSnapshot] = await Promise.all([
@@ -392,6 +524,11 @@ async function migrarRastreiosLegados() {
     if (Object.keys(atualizacoes).length) await update(ref(db), atualizacoes);
 }
 
+/**
+ * Executa a rotina da função atualizarIndicadoresPedidos, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} dados Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function atualizarIndicadoresPedidos(dados) {
     const pedidos = Object.entries(dados || {}).filter(([, pedido]) => pedido && typeof pedido === 'object');
     const ativos = pedidos.filter(([, pedido]) => !pedidoConcluido(pedido.status || 'Recebido')).length;
@@ -409,6 +546,45 @@ function atualizarIndicadoresPedidos(dados) {
     document.getElementById('paidOrdersCount').textContent = String(pagos);
 }
 
+/**
+ * Executa a rotina da função enfileirarImpressaoAutomatica, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} idPedido Dado utilizado pela função.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function enfileirarImpressaoAutomatica(idPedido, pedido) {
+    if (!IMPRESSAO_AUTOMATICA_ATIVA || idsPedidosJaImpressosAuto.has(idPedido)) return;
+    idsPedidosJaImpressosAuto.add(idPedido);
+    filaImpressaoAuto.push({
+        ...pedido,
+        id: pedido.id || `#${idPedido}`
+    });
+    processarFilaImpressaoAuto();
+}
+
+/**
+ * Executa a rotina da função processarFilaImpressaoAuto, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+async function processarFilaImpressaoAuto() {
+    if (imprimindoAutomatico || filaImpressaoAuto.length === 0) return;
+    imprimindoAutomatico = true;
+
+    try {
+        while (filaImpressaoAuto.length > 0) {
+            const pedido = filaImpressaoAuto.shift();
+            await imprimirComandaNavegador(pedido);
+        }
+    } finally {
+        imprimindoAutomatico = false;
+    }
+}
+
+/**
+ * Executa a rotina da função detectarNovosPedidos, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} dados Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function detectarNovosPedidos(dados) {
     const pedidos = Object.entries(dados || {}).filter(([, pedido]) => pedido && typeof pedido === 'object');
     const idsAtuais = new Set(pedidos.map(([id]) => id));
@@ -418,7 +594,19 @@ function detectarNovosPedidos(dados) {
         (primeiraLeitura || !idsAnterioresPedidos.has(id)) &&
         (pedido.status || 'Recebido') === 'Recebido'
     );
-    pedidosRecebidosAgora.forEach(([id]) => idsPedidosNovos.add(id));
+
+    if (primeiraLeitura) {
+        // Na primeira carga da página, marca os pedidos que já estavam lá para não imprimir tudo de novo
+        pedidos.forEach(([id]) => idsPedidosJaImpressosAuto.add(id));
+    }
+
+    pedidosRecebidosAgora.forEach(([id, pedido]) => {
+        idsPedidosNovos.add(id);
+        if (!primeiraLeitura) {
+            enfileirarImpressaoAutomatica(id, pedido);
+        }
+    });
+
     if (!primeiraLeitura && pedidosRecebidosAgora.length > 0) {
         alertarNovosPedidos(pedidosRecebidosAgora.length);
     }
@@ -430,6 +618,11 @@ function detectarNovosPedidos(dados) {
     idsAnterioresPedidos = idsAtuais;
 }
 
+/**
+ * Executa a rotina da função limparStatusPedidosAtualizados, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} dados Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function limparStatusPedidosAtualizados(dados) {
     pedidosComStatusEmAtualizacao.forEach((status, idPedido) => {
         if (!dados?.[idPedido] || dados[idPedido].status === status) {
@@ -438,6 +631,11 @@ function limparStatusPedidosAtualizados(dados) {
     });
 }
 
+/**
+ * Executa a rotina da função detectarAlertasPedidosProntos, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} dados Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function detectarAlertasPedidosProntos(dados) {
     const pedidos = Object.entries(dados || {}).filter(([, pedido]) => pedido && typeof pedido === 'object');
     if (!alertasProntosInicializados) {
@@ -458,6 +656,13 @@ function detectarAlertasPedidosProntos(dados) {
     });
 }
 
+/**
+ * Executa a rotina da função textoAlertaPedidoPronto, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @param {unknown} status Dado utilizado pela função.
+ * @param {unknown} idPedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function textoAlertaPedidoPronto(pedido, status, idPedido) {
     const identificador = pedido.id || `#${idPedido}`;
     const cliente = pedido.cliente ? ` (${pedido.cliente})` : '';
@@ -472,6 +677,11 @@ function textoAlertaPedidoPronto(pedido, status, idPedido) {
     return `Pedido ${identificador}${cliente} saiu para entrega.`;
 }
 
+/**
+ * Executa a rotina da função mostrarAlertaPedidoPronto, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mensagem Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function mostrarAlertaPedidoPronto(mensagem) {
     const container = document.getElementById('readyOrderAlerts');
     const lista = document.getElementById('readyOrderAlertsList');
@@ -507,6 +717,10 @@ document.getElementById('readyOrderAlertsList')?.addEventListener('click', (even
     if (lista && container && lista.childElementCount === 0) container.hidden = true;
 });
 
+/**
+ * Executa a rotina da função prepararAudioAlertas, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function prepararAudioAlertas() {
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextConstructor) return;
@@ -522,10 +736,19 @@ function prepararAudioAlertas() {
     }
 }
 
+/**
+ * Executa a rotina da função reproduzirSinalSonoro, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} frequencias Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function reproduzirSinalSonoro(frequencias) {
     if (!contextoAudioAlertas) prepararAudioAlertas();
     if (!contextoAudioAlertas) return;
 
+    /**
+     * Define a função constante tocar, usada como operação do fluxo da aplicação.
+     * @returns {unknown} Resultado produzido pela função.
+     */
     const tocar = () => {
         if (contextoAudioAlertas.state !== 'running') return;
         const agora = contextoAudioAlertas.currentTime;
@@ -553,6 +776,11 @@ function reproduzirSinalSonoro(frequencias) {
     }
 }
 
+/**
+ * Executa a rotina da função alertarNovosPedidos, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} quantidade Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function alertarNovosPedidos(quantidade) {
     reproduzirSinalSonoro([880, 660]);
 
@@ -565,64 +793,18 @@ function alertarNovosPedidos(quantidade) {
         : `Chegaram ${quantidade} novos pedidos.`;
 }
 
+/**
+ * Executa a rotina da função carregarCatalogoCardapio, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function carregarCatalogoCardapio() {
     const status = document.getElementById('commandCatalogStatus');
 
     try {
-        const resposta = await fetch('/index.html', { cache: 'no-store' });
-        if (!resposta.ok) throw new Error(`Falha ao carregar o cardápio: HTTP ${resposta.status}`);
-
-        const documento = new DOMParser().parseFromString(await resposta.text(), 'text/html');
         const produtos = [];
-        documento.querySelectorAll('.menu-category').forEach((categoria, categoriaIndex) => {
-            categoria.querySelectorAll('.carousel-item').forEach((card, produtoIndex) => {
-                const titulo = card.querySelector('h3:not(.menu-category-title)')?.textContent.trim();
-                if (!titulo) return;
-                const nomeCategoria = categoria.querySelector('.menu-category-title')?.textContent
-                    .toLocaleLowerCase('pt-BR') || '';
-                const categoriaEhPizza = nomeCategoria.includes('pizza');
-                const categoriaEhBebida = nomeCategoria.includes('bebida');
+        const chavesExistentes = new Set();
 
-                const tamanho = card.querySelector('.pizza-size');
-                const bordas = Array.from(card.querySelectorAll('.pizza-crust option[data-extra]'))
-                    .map(opcao => ({
-                        nome: opcao.value,
-                        adicional: lerPreco(opcao.dataset.extra)
-                    }))
-                    .filter(opcao => opcao.nome && Number.isFinite(opcao.adicional));
-                const opcoesTamanho = tamanho
-                    ? Array.from(tamanho.querySelectorAll('option[data-price]'))
-                    : [];
-                const opcoes = opcoesTamanho.length
-                    ? opcoesTamanho.map(opcao => ({
-                        nome: `${titulo} (${opcao.value})`,
-                        preco: lerPreco(opcao.dataset.price),
-                        tamanho: opcao.value
-                    }))
-                    : [{
-                        nome: titulo,
-                        preco: lerPreco(card.querySelector('.select-order')?.dataset.price
-                            || card.querySelector('.add-to-cart')?.dataset.price)
-                    }];
-
-                opcoes.forEach((opcao, opcaoIndex) => {
-                    if (!Number.isFinite(opcao.preco) || opcao.preco < 0) return;
-                    produtos.push({
-                        chave: `produto-${categoriaIndex}-${produtoIndex}-${opcaoIndex}`,
-                        nome: opcao.nome,
-                        preco: opcao.preco,
-                        ehPizza: categoriaEhPizza,
-                        sabor: categoriaEhPizza ? titulo : '',
-                        tamanho: categoriaEhPizza ? opcao.tamanho || '' : '',
-                        bordas,
-                        adicionais: card.dataset.productExtras
-                            ? normalizarAdicionais(JSON.parse(card.dataset.productExtras))
-                            : categoriaEhBebida ? [] : DEFAULT_PRODUCT_EXTRAS
-                    });
-                });
-            });
-        });
-
+        // 1. Lê primeiro os produtos, ofertas e combos cadastrados no Firebase
         let catalogoDinamicoDisponivel = true;
         try {
             const [produtosSnapshot, ofertasSnapshot, combosSnapshot] = await Promise.all([
@@ -630,48 +812,174 @@ async function carregarCatalogoCardapio() {
                 get(ref(db, 'ofertas')),
                 get(ref(db, 'combos'))
             ]);
+
             Object.entries(produtosSnapshot.val() || {}).forEach(([id, produto]) => {
                 if (!produto || produto.disponivel === false || !produto.nome) return;
-                const preco = lerPreco(produto.preco);
-                if (!Number.isFinite(preco) || preco < 0) return;
-                produtos.push({
-                    chave: `firebase-produto-${id}`,
-                    nome: produto.nome,
-                    preco,
-                    ehPizza: false,
-                    bordas: [],
-                    adicionais: adicionaisDoProduto(produto, String(produto.categoria || '').toLocaleLowerCase('pt-BR').includes('bebida'))
-                });
+                const nomeBase = String(produto.nome).trim();
+                const categoriaLower = String(produto.categoria || '').toLocaleLowerCase('pt-BR');
+                const ehBebida = categoriaLower.includes('bebida');
+                const gruposOpcoes = Array.isArray(produto.opcoes)
+                    ? produto.opcoes
+                    : produto.opcoes && typeof produto.opcoes === 'object'
+                        ? Object.values(produto.opcoes)
+                        : [];
+
+                const grupoTamanho = gruposOpcoes.find(g =>
+                    g && (g.classe === 'pizza-size' || /tamanho|apresenta|porç/i.test(String(g.rotulo || '')))
+                );
+                const grupoBorda = gruposOpcoes.find(g =>
+                    g && (g.classe === 'pizza-crust' || /borda/i.test(String(g.rotulo || '')))
+                );
+
+                const ehPizza = categoriaLower.includes('pizza') || grupoTamanho?.classe === 'pizza-size';
+
+                const bordas = grupoBorda
+                    ? (Array.isArray(grupoBorda.opcoes) ? grupoBorda.opcoes : Object.values(grupoBorda.opcoes || {}))
+                        .map(op => ({
+                            nome: String(op?.valor || op?.rotulo || '').trim(),
+                            adicional: lerPreco(op?.extra ?? op?.preco ?? 0)
+                        }))
+                        .filter(op => op.nome && Number.isFinite(op.adicional))
+                    : [];
+
+                const escolhasTamanho = grupoTamanho
+                    ? (Array.isArray(grupoTamanho.opcoes) ? grupoTamanho.opcoes : Object.values(grupoTamanho.opcoes || {}))
+                        .filter(op => op && op.valor && op.desabilitada !== true && Number.isFinite(lerPreco(op.preco)) && lerPreco(op.preco) > 0)
+                    : [];
+
+                if (escolhasTamanho.length > 0) {
+                    escolhasTamanho.forEach((escolha, idx) => {
+                        const valorTamanho = String(escolha.valor).trim();
+                        const precoOpcao = lerPreco(escolha.preco);
+                        const nomeCompleto = `${nomeBase} (${valorTamanho})`;
+                        produtos.push({
+                            chave: `firebase-produto-${id}-${idx}`,
+                            baseKey: `firebase-produto-${id}`,
+                            nome: nomeCompleto,
+                            preco: precoOpcao,
+                            ehPizza,
+                            sabor: ehPizza ? nomeBase : '',
+                            tamanho: ehPizza ? valorTamanho : '',
+                            bordas,
+                            adicionais: adicionaisDoProduto(produto, ehBebida)
+                        });
+                        chavesExistentes.add(nomeCompleto.toLocaleLowerCase('pt-BR'));
+                    });
+                } else {
+                    const preco = lerPreco(produto.preco);
+                    if (!Number.isFinite(preco) || preco < 0) return;
+                    produtos.push({
+                        chave: `firebase-produto-${id}`,
+                        baseKey: `firebase-produto-${id}`,
+                        nome: nomeBase,
+                        preco,
+                        ehPizza: false,
+                        sabor: '',
+                        tamanho: '',
+                        bordas,
+                        adicionais: adicionaisDoProduto(produto, ehBebida)
+                    });
+                    chavesExistentes.add(nomeBase.toLocaleLowerCase('pt-BR'));
+                }
             });
+
             Object.entries(ofertasSnapshot.val() || {}).forEach(([id, oferta]) => {
                 if (!oferta || oferta.disponivel === false || !oferta.nome) return;
                 const preco = lerPreco(oferta.preco);
                 if (!Number.isFinite(preco) || preco < 0) return;
+                const nomeOferta = `${oferta.nome} (oferta)`;
                 produtos.push({
                     chave: `firebase-oferta-${id}`,
-                    nome: `${oferta.nome} (oferta)`,
+                    baseKey: `firebase-oferta-${id}`,
+                    nome: nomeOferta,
                     preco,
                     ehPizza: false,
                     bordas: [],
                     adicionais: adicionaisDoProduto(oferta)
                 });
+                chavesExistentes.add(nomeOferta.toLocaleLowerCase('pt-BR'));
             });
+
             Object.entries(combosSnapshot.val() || {}).forEach(([id, combo]) => {
                 if (!combo || combo.disponivel === false || !combo.nome) return;
                 const preco = lerPreco(combo.preco);
                 if (!Number.isFinite(preco) || preco < 0) return;
+                const nomeCombo = String(combo.nome).trim();
                 produtos.push({
                     chave: `firebase-combo-${id}`,
-                    nome: combo.nome,
+                    baseKey: `firebase-combo-${id}`,
+                    nome: nomeCombo,
                     preco,
                     ehPizza: false,
                     bordas: [],
                     adicionais: adicionaisDoProduto(combo)
                 });
+                chavesExistentes.add(nomeCombo.toLocaleLowerCase('pt-BR'));
             });
         } catch (error) {
             catalogoDinamicoDisponivel = false;
             console.error('Não foi possível carregar produtos e combos do Firebase na cozinha:', error);
+        }
+
+        // 2. Fallback opcional para itens que ainda existam estaticamente no index.html
+        try {
+            const resposta = await fetch('/index.html', { cache: 'no-store' });
+            if (resposta.ok) {
+                const documento = new DOMParser().parseFromString(await resposta.text(), 'text/html');
+                documento.querySelectorAll('.menu-category').forEach((categoria, categoriaIndex) => {
+                    categoria.querySelectorAll('.carousel-item').forEach((card, produtoIndex) => {
+                        const titulo = card.querySelector('h3:not(.menu-category-title)')?.textContent.trim();
+                        if (!titulo) return;
+                        const nomeCategoria = categoria.querySelector('.menu-category-title')?.textContent
+                            .toLocaleLowerCase('pt-BR') || '';
+                        const categoriaEhPizza = nomeCategoria.includes('pizza');
+                        const categoriaEhBebida = nomeCategoria.includes('bebida');
+
+                        const tamanho = card.querySelector('.pizza-size');
+                        const bordas = Array.from(card.querySelectorAll('.pizza-crust option[data-extra]'))
+                            .map(opcao => ({
+                                nome: opcao.value,
+                                adicional: lerPreco(opcao.dataset.extra)
+                            }))
+                            .filter(opcao => opcao.nome && Number.isFinite(opcao.adicional));
+                        const opcoesTamanho = tamanho
+                            ? Array.from(tamanho.querySelectorAll('option[data-price]'))
+                            : [];
+                        const opcoes = opcoesTamanho.length
+                            ? opcoesTamanho.map(opcao => ({
+                                nome: `${titulo} (${opcao.value})`,
+                                preco: lerPreco(opcao.dataset.price),
+                                tamanho: opcao.value
+                            }))
+                            : [{
+                                nome: titulo,
+                                preco: lerPreco(card.querySelector('.select-order')?.dataset.price
+                                    || card.querySelector('.add-to-cart')?.dataset.price)
+                            }];
+
+                        opcoes.forEach((opcao, opcaoIndex) => {
+                            if (!Number.isFinite(opcao.preco) || opcao.preco < 0) return;
+                            if (chavesExistentes.has(opcao.nome.toLocaleLowerCase('pt-BR'))) return;
+                            produtos.push({
+                                chave: `produto-${categoriaIndex}-${produtoIndex}-${opcaoIndex}`,
+                                baseKey: `produto-${categoriaIndex}-${produtoIndex}`,
+                                nome: opcao.nome,
+                                preco: opcao.preco,
+                                ehPizza: categoriaEhPizza,
+                                sabor: categoriaEhPizza ? titulo : '',
+                                tamanho: categoriaEhPizza ? opcao.tamanho || '' : '',
+                                bordas,
+                                adicionais: card.dataset.productExtras
+                                    ? normalizarAdicionais(JSON.parse(card.dataset.productExtras))
+                                    : categoriaEhBebida ? [] : DEFAULT_PRODUCT_EXTRAS
+                            });
+                            chavesExistentes.add(opcao.nome.toLocaleLowerCase('pt-BR'));
+                        });
+                    });
+                });
+            }
+        } catch (htmlError) {
+            console.warn('Leitura complementar do index.html ignorada:', htmlError);
         }
 
         if (produtos.length === 0) throw new Error('Nenhum produto com preço válido foi encontrado no cardápio.');
@@ -688,11 +996,22 @@ async function carregarCatalogoCardapio() {
     }
 }
 
+/**
+ * Executa a rotina da função lerPreco, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} valor Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function lerPreco(valor) {
+    if (typeof valor === 'number') return Number.isFinite(valor) ? valor : Number.NaN;
     if (typeof valor !== 'string' || !valor.trim()) return Number.NaN;
     return Number.parseFloat(valor.trim().replace(',', '.'));
 }
 
+/**
+ * Executa a rotina da função normalizarAdicionais, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} valor Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function normalizarAdicionais(valor) {
     const registros = Array.isArray(valor)
         ? valor
@@ -708,18 +1027,35 @@ function normalizarAdicionais(valor) {
     });
 }
 
+/**
+ * Executa a rotina da função adicionaisDoProduto, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} produto Dado utilizado pela função.
+ * @param {unknown} ehBebida Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function adicionaisDoProduto(produto, ehBebida = false) {
     if (ehBebida) return [];
     const definidos = produto.adicionaisDefinidos === true || produto.adicionais !== undefined;
     return normalizarAdicionais(definidos ? produto.adicionais : DEFAULT_PRODUCT_EXTRAS);
 }
 
+/**
+ * Executa a rotina da função chaveMesa, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mesa Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function chaveMesa(mesa) {
     return `mesa-${Array.from(String(mesa).trim())
         .map(caractere => caractere.codePointAt(0).toString(16))
         .join('_')}`;
 }
 
+/**
+ * Executa a rotina da função pedidoJaIncluido, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedidoKey Dado utilizado pela função.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function pedidoJaIncluido(pedidoKey, pedido) {
     const mesa = String(pedido?.mesa || '').trim();
     if (!mesa || !ultimasComandas) return false;
@@ -727,6 +1063,11 @@ function pedidoJaIncluido(pedidoKey, pedido) {
     return Object.values(sessoes).some(sessao => sessao?.pedidos?.[pedidoKey] === true);
 }
 
+/**
+ * Executa a rotina da função detalhesItemHtml, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} item Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function detalhesItemHtml(item) {
     const adicionais = Array.isArray(item?.adicionais)
         ? item.adicionais.map(adicional => String(adicional?.nome || '').trim()).filter(Boolean)
@@ -740,6 +1081,11 @@ function detalhesItemHtml(item) {
         : '';
 }
 
+/**
+ * Executa a rotina da função camposSaboresComandaHtml, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} idPrefix Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function camposSaboresComandaHtml(idPrefix) {
     const prefixo = escaparHtml(idPrefix);
     return `<div class="command-flavor-fields">
@@ -759,12 +1105,281 @@ function camposSaboresComandaHtml(idPrefix) {
     </div>`;
 }
 
+/**
+ * Executa a rotina da função capturarRascunhosComandas, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} container Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function capturarRascunhosComandas(container) {
+    const rascunhos = new Map();
+    const elementoAtivo = document.activeElement;
+
+    container.querySelectorAll('form[data-command-draft-key]').forEach(form => {
+        const key = form.dataset.commandDraftKey;
+        if (!key) return;
+        const fields = Array.from(form.elements)
+            .filter(field => field.name)
+            .map(field => ({
+                name: field.name,
+                type: field.type,
+                value: field.value,
+                checked: field.type === 'checkbox' ? field.checked : undefined
+            }));
+
+        rascunhos.set(key, {
+            fields,
+            customizationOpen: form.querySelector('.command-customization')?.open || false,
+            addFormOpen: form.closest('.command-add-collapsible')?.open || false,
+            focusedName: elementoAtivo?.form === form ? elementoAtivo.name : ''
+        });
+    });
+
+    return rascunhos;
+}
+
+/**
+ * Executa a rotina da função restaurarRascunhosComandas, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} container Dado utilizado pela função.
+ * @param {unknown} rascunhos Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function restaurarRascunhosComandas(container, rascunhos) {
+    container.querySelectorAll('form[data-command-draft-key]').forEach(form => {
+        const rascunho = rascunhos.get(form.dataset.commandDraftKey);
+        if (!rascunho) return;
+
+        const produtoSalvo = rascunho.fields.find(field => field.name === 'produto');
+        const selectProduto = Array.from(form.elements).find(field => field.name === 'produto');
+        if (selectProduto && produtoSalvo) {
+            selectProduto.value = produtoSalvo.value;
+            if (selectProduto.value) {
+                selectProduto.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+
+        const modoSaboresSalvo = rascunho.fields.find(field => field.name === 'quantidadeSabores');
+        const modoSabores = Array.from(form.elements).find(field => field.name === 'quantidadeSabores');
+        if (modoSabores && modoSaboresSalvo) {
+            modoSabores.value = modoSaboresSalvo.value;
+            modoSabores.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        rascunho.fields.forEach(savedField => {
+            if (savedField.name === 'produto' || savedField.name === 'quantidadeSabores') return;
+            const matchingFields = Array.from(form.elements).filter(field =>
+                field.name === savedField.name && field.type === savedField.type
+            );
+            if (savedField.type === 'checkbox') {
+                const checkbox = matchingFields.find(field => field.value === savedField.value);
+                if (checkbox) checkbox.checked = savedField.checked;
+                return;
+            }
+            if (matchingFields[0]) matchingFields[0].value = savedField.value;
+        });
+
+        const tamanhoRestaurado = rascunho.fields.find(field => field.name === 'tamanho');
+        if (tamanhoRestaurado?.value) {
+            form.elements.tamanho?.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        const customization = form.querySelector('.command-customization');
+        if (customization) customization.open = rascunho.customizationOpen;
+        const addForm = form.closest('.command-add-collapsible');
+        if (addForm) addForm.open = rascunho.addFormOpen;
+
+        const searchField = Array.from(form.elements).find(field => field.name === 'buscaProduto');
+        if (searchField) atualizarBuscaCatalogoComanda(form, searchField.value);
+        atualizarPreviaPrecoComanda(form);
+
+        if (rascunho.focusedName) {
+            Array.from(form.elements).find(field => field.name === rascunho.focusedName)?.focus();
+        }
+    });
+}
+
+/**
+ * Executa a rotina da função atualizarBuscaCatalogoComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @param {unknown} consulta Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function atualizarBuscaCatalogoComanda(form, consulta) {
+    const selectProduto = Array.from(form.elements).find(field => field.name === 'produto');
+    const mensagemVazia = form.querySelector('.command-product-search-empty');
+    if (!selectProduto) return;
+
+    const consultaNormalizada = normalizarTextoBusca(consulta || '');
+    let resultados = 0;
+    Array.from(selectProduto.options).forEach(option => {
+        if (!option.value) {
+            option.hidden = false;
+            return;
+        }
+        const corresponde = normalizarTextoBusca(option.textContent).includes(consultaNormalizada);
+        option.hidden = Boolean(consultaNormalizada) && !corresponde && option.value !== selectProduto.value;
+        if (corresponde) resultados += 1;
+    });
+    if (mensagemVazia) mensagemVazia.hidden = !consultaNormalizada || resultados > 0;
+}
+
+/**
+ * Executa a rotina da função atualizarPreviaPrecoComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function atualizarPreviaPrecoComanda(form) {
+    const preview = form.querySelector('[data-command-price-preview]');
+    if (!preview) return;
+
+    const produto = obterProdutoSelecionadoComanda(form);
+    if (!produto) {
+        preview.textContent = 'Subtotal estimado: —';
+        return;
+    }
+
+    const selecaoSabores = obterSelecaoSaboresComanda(form, produto);
+    if (!selecaoSabores) {
+        preview.textContent = 'Selecione o segundo sabor para calcular o subtotal.';
+        return;
+    }
+
+    const quantidade = Number(form.elements.quantidade.value);
+    const adicionalBorda = Number(form.elements.borda.value || 0);
+    const adicionais = obterAdicionaisSelecionados(form, produto);
+    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 99 || adicionais === null) {
+        preview.textContent = 'Confira a quantidade e as opções selecionadas.';
+        return;
+    }
+
+    const total = (selecaoSabores.preco + adicionalBorda +
+        adicionais.reduce((soma, adicional) => soma + adicional.preco, 0)) * quantidade;
+    preview.textContent = `Subtotal estimado: R$ ${formatarMoeda(total)}`;
+}
+
+/**
+ * Executa a rotina da função atualizarPersonalizacaoComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @param {unknown} produto Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function obterProdutosBaseComanda() {
+    const produtosBase = [];
+    const chaves = new Set();
+    catalogoCardapio.forEach(produto => {
+        const baseKey = produto.baseKey || produto.chave;
+        if (chaves.has(baseKey)) return;
+        chaves.add(baseKey);
+        const nomeBase = produto.tamanho
+            ? String(produto.nome).replace(/\s*\([^)]*\)\s*$/, '').trim()
+            : produto.nome;
+        produtosBase.push({
+            chave: baseKey,
+            nome: nomeBase || produto.nome
+        });
+    });
+    return produtosBase;
+}
+
+function atualizarOpcoesTamanhoComanda(form, produtoBaseKey) {
+    const sizeField = form.querySelector('.command-size-field');
+    const sizeSelect = form.elements.tamanho;
+    if (!sizeField || !sizeSelect) return [];
+
+    const itens = catalogoCardapio.filter(produto =>
+        (produto.baseKey || produto.chave) === produtoBaseKey
+    );
+    const tamanhos = [];
+    const tamanhosVistos = new Set();
+    itens.forEach(produto => {
+        if (!produto.tamanho || tamanhosVistos.has(produto.tamanho)) return;
+        tamanhosVistos.add(produto.tamanho);
+        tamanhos.push({ nome: produto.tamanho, chave: produto.tamanho });
+    });
+
+    sizeSelect.replaceChildren();
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Selecione o tamanho...';
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    sizeSelect.appendChild(placeholder);
+    tamanhos.forEach(tamanho => {
+        const option = document.createElement('option');
+        option.value = tamanho.chave;
+        option.textContent = tamanho.nome;
+        sizeSelect.appendChild(option);
+    });
+    sizeField.hidden = tamanhos.length === 0;
+    sizeSelect.required = tamanhos.length > 0;
+    if (tamanhos.length === 0) sizeSelect.value = '';
+    return itens;
+}
+
+function obterProdutoSelecionadoComanda(form) {
+    const produtoBaseKey = form.elements.produto?.value;
+    if (!produtoBaseKey) return null;
+    const itens = catalogoCardapio.filter(produto =>
+        (produto.baseKey || produto.chave) === produtoBaseKey
+    );
+    if (!itens.length) return null;
+    if (itens.length === 1 && !itens[0].tamanho) return itens[0];
+    const tamanho = form.elements.tamanho?.value;
+    if (!tamanho) return null;
+    return itens.find(produto => produto.tamanho === tamanho) || null;
+}
+
+function atualizarPersonalizacaoComanda(form, produto) {
+    const customization = form.querySelector('.command-customization');
+    if (!customization) return;
+    customization.hidden = !produto;
+    if (!produto) {
+        customization.open = false;
+        return;
+    }
+
+    customization.open = Boolean(
+        produto.ehPizza ||
+        produto.bordas?.length ||
+        produto.adicionais?.length
+    );
+}
+
+/**
+ * Executa a rotina da função limparFormularioComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function limparFormularioComanda(form) {
+    const key = form.dataset.commandDraftKey;
+    const container = document.getElementById('lista-comandas');
+    const currentForm = Array.from(container?.querySelectorAll('form[data-command-draft-key]') || [])
+        .find(candidate => candidate.dataset.commandDraftKey === key);
+    if (!currentForm) return;
+
+    currentForm.reset();
+    const selectProduto = Array.from(currentForm.elements).find(field => field.name === 'produto');
+    if (selectProduto) {
+        selectProduto.value = '';
+        selectProduto.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    const customization = currentForm.querySelector('.command-customization');
+    if (customization) customization.open = false;
+    const addForm = currentForm.closest('.command-add-collapsible');
+    if (addForm) addForm.open = false;
+    atualizarPreviaPrecoComanda(currentForm);
+}
+
+/**
+ * Executa a rotina da função renderizarComandas, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function renderizarComandas() {
     const container = document.getElementById('lista-comandas');
     if (!container) {
         renderizarHistoricoComandas();
         return;
     }
+    const rascunhos = capturarRascunhosComandas(container);
 
     const comandasAbertas = Object.entries(ultimasComandas || {}).flatMap(([mesaKey, dadosMesa]) => {
         const id = dadosMesa?.ativaId;
@@ -777,44 +1392,61 @@ function renderizarComandas() {
             .filter(sessao => sessao?.status === 'fechada' && sessao.pagamentoConfirmado !== true)
             .map(sessao => ({ mesaKey, sessao }))
     ).sort((a, b) => Number(b.sessao.fechadaEm) - Number(a.sessao.fechadaEm));
-    const opcoesCatalogo = catalogoCardapio.map(produto =>
-        `<option value="${escaparHtml(produto.chave)}">${escaparHtml(produto.nome)} — R$ ${formatarMoeda(produto.preco)}</option>`
+    const opcoesCatalogo = obterProdutosBaseComanda().map(produto =>
+        `<option value="${escaparHtml(produto.chave)}">${escaparHtml(produto.nome)}</option>`
     ).join('');
     const formularioNovaComanda = `<div class="col-12">
-        <form class="command-create-form" data-action="criar-comanda">
+        <form class="command-create-form" data-action="criar-comanda" data-command-draft-key="nova-comanda">
             <h3 class="command-add-title">Lançar pedido para uma mesa</h3>
-            <div class="command-create-field">
+            <div class="command-create-field command-create-mesa">
                 <label for="nova-comanda-mesa">Mesa</label>
                 <input class="form-control" id="nova-comanda-mesa" name="mesa" type="text" maxlength="12" placeholder="Número ou identificação" required>
             </div>
+            <div class="command-create-field command-create-search">
+                <label for="nova-comanda-busca-produto">Buscar produto</label>
+                <input class="form-control command-product-search" id="nova-comanda-busca-produto" name="buscaProduto" type="search" placeholder="Digite o nome do item..." autocomplete="off">
+                <p class="command-product-search-empty" role="status" hidden>Nenhum produto encontrado.</p>
+            </div>
             <div class="command-create-field command-create-product">
-                <label for="nova-comanda-produto">Produto do cardápio</label>
+                <label for="nova-comanda-produto">Produto</label>
                 <select class="form-select command-add-product" id="nova-comanda-produto" name="produto" required ${catalogoCardapio.length ? '' : 'disabled'}>
                     <option value="" selected disabled>Selecione um produto...</option>${opcoesCatalogo}
                 </select>
             </div>
-            ${camposSaboresComandaHtml('nova-comanda')}
-            <div class="command-create-field">
+            <div class="command-size-field" hidden>
+                <label for="nova-comanda-tamanho">Tamanho</label>
+                <select class="form-select command-size" id="nova-comanda-tamanho" name="tamanho">
+                    <option value="" selected disabled>Selecione o tamanho...</option>
+                </select>
+            </div>
+            <div class="command-create-field command-create-quantity">
                 <label for="nova-comanda-quantidade">Quantidade</label>
                 <input class="form-control" id="nova-comanda-quantidade" name="quantidade" type="number" min="1" max="99" value="1" required>
             </div>
-            <div class="command-create-field command-create-crust">
-                <label class="command-add-crust-label" for="nova-comanda-borda" hidden>Borda</label>
-                <select class="form-select command-add-crust" id="nova-comanda-borda" name="borda" hidden>
-                    <option value="0" selected>Sem borda</option>
-                </select>
-            </div>
-            <fieldset class="command-add-extras command-create-extras">
-                <legend>Adicionais</legend>
-                <div class="command-add-extra-options" aria-live="polite">
-                    <p class="command-add-extra-empty">Selecione um produto para ver os adicionais.</p>
+            <details class="command-customization" hidden>
+                <summary>Personalização e observação <span>(opcional)</span></summary>
+                <div class="command-customization-content">
+                    ${camposSaboresComandaHtml('nova-comanda')}
+                    <div class="command-create-field command-create-crust">
+                        <label class="command-add-crust-label" for="nova-comanda-borda" hidden>Borda</label>
+                        <select class="form-select command-add-crust" id="nova-comanda-borda" name="borda" hidden>
+                            <option value="0" selected>Sem borda</option>
+                        </select>
+                    </div>
+                    <fieldset class="command-add-extras command-create-extras" hidden>
+                        <legend>Adicionais</legend>
+                        <div class="command-add-extra-options" aria-live="polite">
+                            <p class="command-add-extra-empty">Selecione um produto para ver os adicionais.</p>
+                        </div>
+                    </fieldset>
+                    <div class="command-create-field command-create-note">
+                        <label for="nova-comanda-observacao">Observação (opcional)</label>
+                        <textarea class="form-control" id="nova-comanda-observacao" name="observacao" maxlength="180" rows="2" placeholder="Ex.: sem cebola"></textarea>
+                    </div>
                 </div>
-            </fieldset>
-            <div class="command-create-field command-create-note">
-                <label for="nova-comanda-observacao">Observação (opcional)</label>
-                <textarea class="form-control" id="nova-comanda-observacao" name="observacao" maxlength="180" rows="2" placeholder="Ex.: sem cebola"></textarea>
-            </div>
-            <button class="btn btn-danger" type="submit" ${catalogoCardapio.length ? '' : 'disabled'}>Lançar na mesa</button>
+            </details>
+            <p class="command-price-preview" data-command-price-preview aria-live="polite">Subtotal estimado: —</p>
+            <button class="btn btn-danger command-create-submit" type="submit" ${catalogoCardapio.length ? '' : 'disabled'}>Lançar na mesa</button>
         </form>
     </div>`;
     const comandasAbertasHtml = comandasAbertas.map(({ mesaKey, sessao }) => {
@@ -823,31 +1455,53 @@ function renderizarComandas() {
             ? itens.map(item => `<li>${escaparHtml(item.nome)} × ${escaparHtml(item.quantidade)} <span class="command-item-note">— R$ ${formatarMoeda(Number(item.preco) * Number(item.quantidade))}</span>${detalhesItemHtml(item)}</li>`).join('')
             : '<li class="text-muted">Nenhum item lançado.</li>';
         const controlesHtml = catalogoCardapio.length
-            ? `<form class="command-add-form" data-action="adicionar-item-comanda" data-mesa-key="${escaparHtml(mesaKey)}">
+            ? `<details class="command-add-collapsible">
+                <summary>Adicionar produto à comanda</summary>
+                <form class="command-add-form" data-action="adicionar-item-comanda" data-mesa-key="${escaparHtml(mesaKey)}" data-command-draft-key="adicionar-${escaparHtml(mesaKey)}">
                     <h4 class="command-add-title">Adicionar mais produtos à comanda</h4>
+                    <div class="command-product-search-field">
+                        <label for="busca-produto-${escaparHtml(mesaKey)}">Buscar produto</label>
+                        <input class="form-control command-product-search" id="busca-produto-${escaparHtml(mesaKey)}" name="buscaProduto" type="search" placeholder="Digite o nome do item..." autocomplete="off">
+                        <p class="command-product-search-empty" role="status" hidden>Nenhum produto encontrado.</p>
+                    </div>
                     <label class="command-add-product-label" for="produto-${escaparHtml(mesaKey)}">Produto do cardápio</label>
                     <select class="form-select command-add-product" id="produto-${escaparHtml(mesaKey)}" name="produto" required>
                         <option value="" selected disabled>Adicionar item do cardápio...</option>${opcoesCatalogo}
                     </select>
-                    ${camposSaboresComandaHtml(`comanda-${mesaKey}`)}
+                    <div class="command-size-field" hidden>
+                        <label for="tamanho-${escaparHtml(mesaKey)}">Tamanho</label>
+                        <select class="form-select command-size" id="tamanho-${escaparHtml(mesaKey)}" name="tamanho">
+                            <option value="" selected disabled>Selecione o tamanho...</option>
+                        </select>
+                    </div>
                     <label class="command-add-quantity-label" for="quantidade-${escaparHtml(mesaKey)}">Qtd.</label>
                     <input class="form-control command-add-quantity" id="quantidade-${escaparHtml(mesaKey)}" name="quantidade" type="number" min="1" max="99" value="1" required>
-                    <label class="command-add-crust-label" for="borda-${escaparHtml(mesaKey)}" hidden>Borda</label>
-                    <select class="form-select command-add-crust" id="borda-${escaparHtml(mesaKey)}" name="borda" hidden>
-                        <option value="0" selected>Sem borda</option>
-                    </select>
-                    <fieldset class="command-add-extras">
-                        <legend>Adicionais</legend>
-                        <div class="command-add-extra-options" aria-live="polite">
-                            <p class="command-add-extra-empty">Selecione um produto para ver os adicionais.</p>
+                    <details class="command-customization" hidden>
+                        <summary>Personalização e observação <span>(opcional)</span></summary>
+                        <div class="command-customization-content">
+                            ${camposSaboresComandaHtml(`comanda-${mesaKey}`)}
+                            <div class="command-add-crust-field">
+                                <label class="command-add-crust-label" for="borda-${escaparHtml(mesaKey)}" hidden>Borda</label>
+                                <select class="form-select command-add-crust" id="borda-${escaparHtml(mesaKey)}" name="borda" hidden>
+                                    <option value="0" selected>Sem borda</option>
+                                </select>
+                            </div>
+                            <fieldset class="command-add-extras" hidden>
+                                <legend>Adicionais</legend>
+                                <div class="command-add-extra-options" aria-live="polite">
+                                    <p class="command-add-extra-empty">Selecione um produto para ver os adicionais.</p>
+                                </div>
+                            </fieldset>
+                            <div class="command-add-note">
+                                <label for="observacao-${escaparHtml(mesaKey)}">Observação (opcional)</label>
+                                <textarea class="form-control" id="observacao-${escaparHtml(mesaKey)}" name="observacao" maxlength="180" rows="2" placeholder="Ex.: sem cebola"></textarea>
+                            </div>
                         </div>
-                    </fieldset>
-                    <div class="command-add-note">
-                        <label for="observacao-${escaparHtml(mesaKey)}">Observação (opcional)</label>
-                        <textarea class="form-control" id="observacao-${escaparHtml(mesaKey)}" name="observacao" maxlength="180" rows="2" placeholder="Ex.: sem cebola"></textarea>
-                    </div>
+                    </details>
+                    <p class="command-price-preview" data-command-price-preview aria-live="polite">Subtotal estimado: —</p>
                     <button class="btn btn-danger command-add-submit" type="submit">Adicionar à comanda</button>
-                </form>`
+                </form>
+            </details>`
             : '<p class="small text-muted mb-0">A seleção do cardápio ficará disponível quando ele puder ser carregado.</p>';
 
         return `<div class="col-12 col-lg-6">
@@ -898,9 +1552,14 @@ function renderizarComandas() {
         ? `<div class="col-12"><h2 class="h5 mt-3">Comandas fechadas aguardando pagamento</h2></div>${comandasPagamentoHtml}`
         : '';
     container.innerHTML = `${formularioNovaComanda}${mensagemComandasAbertas}${comandasAbertasHtml}${secaoPagamento}`;
+    restaurarRascunhosComandas(container, rascunhos);
     renderizarHistoricoComandas();
 }
 
+/**
+ * Executa a rotina da função renderizarHistoricoComandas, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function renderizarHistoricoComandas() {
     const container = document.getElementById('lista-comandas-historico');
     if (!container) return;
@@ -1004,12 +1663,32 @@ function renderizarHistoricoComandas() {
             excluirPedido(button.dataset.pedidoId);
         } else if (button.dataset.action === 'incorporar-comanda') {
             incorporarPedidoNaComanda(button.dataset.pedidoId);
+        } else if (button.dataset.action === 'compartilhar-mapa') {
+            await compartilharLocalizacao(button);
         }
     });
 });
 
 const activeOrderFilters = document.getElementById('activeOrderFilters');
 const activeOrderFiltersToggle = document.getElementById('activeOrderFiltersToggle');
+const quickOrderFilters = document.getElementById('quickOrderFilters');
+function atualizarFiltrosRapidos() {
+    const status = document.getElementById('activeOrderStatusFilter')?.value || 'todos';
+    quickOrderFilters?.querySelectorAll('[data-quick-status]').forEach(button => {
+        const selected = button.dataset.quickStatus === status;
+        button.setAttribute('aria-pressed', String(selected));
+        button.classList.toggle('is-active', selected);
+    });
+}
+quickOrderFilters?.addEventListener('click', event => {
+    const button = event.target.closest('[data-quick-status]');
+    const statusFilter = document.getElementById('activeOrderStatusFilter');
+    if (!button || !statusFilter) return;
+    statusFilter.value = button.dataset.quickStatus;
+    atualizarFiltrosRapidos();
+    renderizarPedidos();
+});
+atualizarFiltrosRapidos();
 activeOrderFiltersToggle?.addEventListener('click', () => {
     const mostrarFiltros = activeOrderFilters.hidden;
     activeOrderFilters.hidden = !mostrarFiltros;
@@ -1021,6 +1700,7 @@ activeOrderFilters?.addEventListener('input', (event) => {
 });
 activeOrderFilters?.addEventListener('change', (event) => {
     if (['activeOrderTypeFilter', 'activeOrderStatusFilter'].includes(event.target.id)) {
+        atualizarFiltrosRapidos();
         renderizarPedidos();
     }
 });
@@ -1028,6 +1708,7 @@ document.getElementById('clearActiveOrderFilters')?.addEventListener('click', ()
     document.getElementById('activeOrderSearch').value = '';
     document.getElementById('activeOrderTypeFilter').value = 'todos';
     document.getElementById('activeOrderStatusFilter').value = 'todos';
+    atualizarFiltrosRapidos();
     renderizarPedidos();
 });
 
@@ -1037,15 +1718,44 @@ containerComandas?.addEventListener('change', (event) => {
     if (!form) return;
     if (event.target.matches('.command-flavor-mode')) {
         atualizarVisibilidadeSegundoSabor(form);
+        atualizarPreviaPrecoComanda(form);
+        return;
+    }
+
+    if (event.target.matches('.command-size')) {
+        const produto = obterProdutoSelecionadoComanda(form);
+        atualizarOpcoesBorda(form, produto);
+        atualizarOpcoesAdicionais(form, produto);
+        atualizarOpcoesSabores(form, produto);
+        atualizarPersonalizacaoComanda(form, produto);
+        atualizarPreviaPrecoComanda(form);
         return;
     }
 
     const selectProduto = event.target.closest('select[name="produto"]');
-    if (!selectProduto) return;
-    const produto = catalogoCardapio.find(item => item.chave === selectProduto.value);
-    atualizarOpcoesBorda(form, produto);
-    atualizarOpcoesAdicionais(form, produto);
-    atualizarOpcoesSabores(form, produto);
+    if (selectProduto) {
+        const searchField = form.querySelector('.command-product-search');
+        if (searchField) {
+            searchField.value = '';
+            atualizarBuscaCatalogoComanda(form, '');
+        }
+        atualizarOpcoesTamanhoComanda(form, selectProduto.value);
+        const produto = obterProdutoSelecionadoComanda(form);
+        atualizarOpcoesBorda(form, produto);
+        atualizarOpcoesAdicionais(form, produto);
+        atualizarOpcoesSabores(form, produto);
+        atualizarPersonalizacaoComanda(form, produto);
+    }
+    atualizarPreviaPrecoComanda(form);
+});
+containerComandas?.addEventListener('input', (event) => {
+    const form = event.target.closest('form[data-command-draft-key]');
+    if (!form) return;
+    if (event.target.matches('.command-product-search')) {
+        atualizarBuscaCatalogoComanda(form, event.target.value);
+        return;
+    }
+    atualizarPreviaPrecoComanda(form);
 });
 containerComandas?.addEventListener('submit', (event) => {
     const form = event.target.closest('form[data-action]');
@@ -1091,6 +1801,10 @@ containerHistoricoComandas?.addEventListener('click', (event) => {
     }
 });
 
+/**
+ * Executa a rotina da função atualizarFiltroDataHistorico, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function atualizarFiltroDataHistorico() {
     renderizarPedidos();
     renderizarHistoricoComandas();
@@ -1172,6 +1886,10 @@ window.setInterval(() => {
 }, 60_000);
 window.setInterval(atualizarTemposEspera, 60_000);
 
+/**
+ * Executa a rotina da função sincronizarDataPadraoHistorico, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function sincronizarDataPadraoHistorico() {
     const hoje = dataAtualRecife();
     if (hoje === dataPadraoHistorico) return false;
@@ -1198,6 +1916,11 @@ function sincronizarDataPadraoHistorico() {
     return true;
 }
 
+/**
+ * Executa a rotina da função escaparHtml, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} valor Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function escaparHtml(valor) {
     return String(valor ?? '').replace(/[&<>"']/g, caractere => ({
         '&': '&amp;',
@@ -1208,6 +1931,11 @@ function escaparHtml(valor) {
     })[caractere]);
 }
 
+/**
+ * Executa a rotina da função obterDataPedido, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} timestamp Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function obterDataPedido(timestamp) {
     const valor = Number(timestamp);
     if (!Number.isFinite(valor) || valor <= 0) return null;
@@ -1221,6 +1949,11 @@ function obterDataPedido(timestamp) {
     };
 }
 
+/**
+ * Executa a rotina da função formatarMoeda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} valor Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function formatarMoeda(valor) {
     const numero = Number(valor);
     return (Number.isFinite(numero) ? numero : 0).toLocaleString('pt-BR', {
@@ -1229,6 +1962,11 @@ function formatarMoeda(valor) {
     });
 }
 
+/**
+ * Executa a rotina da função detalhesCupomHtml, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function detalhesCupomHtml(pedido) {
     const cupom = typeof pedido?.cupom === 'string' ? pedido.cupom.trim() : '';
     const desconto = Number(pedido?.desconto);
@@ -1241,6 +1979,11 @@ function detalhesCupomHtml(pedido) {
     return cupomHtml + descontoHtml;
 }
 
+/**
+ * Executa a rotina da função dataAtualRecife, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} timestamp Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function dataAtualRecife(timestamp = Date.now()) {
     const data = new Date(timestamp);
     if (Number.isNaN(data.getTime())) return '';
@@ -1254,15 +1997,31 @@ function dataAtualRecife(timestamp = Date.now()) {
     return `${valores.year}-${valores.month}-${valores.day}`;
 }
 
+/**
+ * Executa a rotina da função diaCaixaFechado, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} data Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function diaCaixaFechado(data = dataAtualRecife()) {
     const caixa = ultimosCaixas?.[data];
     return Boolean(caixa?.fechadoEm && caixa.emEdicao !== true);
 }
 
+/**
+ * Executa a rotina da função caixaEmEdicao, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} data Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function caixaEmEdicao(data) {
     return ultimosCaixas?.[data]?.emEdicao === true;
 }
 
+/**
+ * Executa a rotina da função pagamentoComandaArquivado, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mesaKey Dado utilizado pela função.
+ * @param {unknown} sessao Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function pagamentoComandaArquivado(mesaKey, sessao) {
     if (sessao?.pagamentoConfirmado !== true) return false;
     const dataPagamento = dataAtualRecife(Number(sessao.pagamentoConfirmadoEm));
@@ -1280,6 +2039,12 @@ function pagamentoComandaArquivado(mesaKey, sessao) {
     );
 }
 
+/**
+ * Executa a rotina da função pagamentoPedidoArquivado, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedidoKey Dado utilizado pela função.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function pagamentoPedidoArquivado(pedidoKey, pedido) {
     if (pedido?.pagamentoConfirmado !== true) return false;
     const dataPagamento = dataAtualRecife(Number(pedido.pagamentoConfirmadoEm));
@@ -1296,6 +2061,11 @@ function pagamentoPedidoArquivado(pedidoKey, pedido) {
     );
 }
 
+/**
+ * Executa a rotina da função obterPagamentosDoDia, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} data Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function obterPagamentosDoDia(data) {
     const pagamentos = [];
     Object.entries(ultimosDadosRecebidos || {}).forEach(([pedidoKey, pedido]) => {
@@ -1327,6 +2097,10 @@ function obterPagamentosDoDia(data) {
     return pagamentos;
 }
 
+/**
+ * Executa a rotina da função renderizarCaixa, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function renderizarCaixa() {
     const campoData = document.getElementById('cashDate');
     const container = document.getElementById('cashSummary');
@@ -1386,6 +2160,12 @@ function renderizarCaixa() {
     botaoReabrir.title = dataAtual ? '' : 'A reabertura está disponível somente para o caixa de hoje.';
 }
 
+/**
+ * Executa a rotina da função mostrarFeedbackCaixa, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mensagem Dado utilizado pela função.
+ * @param {unknown} erro Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function mostrarFeedbackCaixa(mensagem, erro = false) {
     const feedback = document.getElementById('cashFeedback');
     if (!feedback) return;
@@ -1394,6 +2174,11 @@ function mostrarFeedbackCaixa(mensagem, erro = false) {
     feedback.hidden = false;
 }
 
+/**
+ * Executa a rotina da função registrarPagamentoPedido, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function registrarPagamentoPedido(form) {
     const pedidoKey = form.dataset.pedidoId;
     const pedido = ultimosDadosRecebidos?.[pedidoKey];
@@ -1426,6 +2211,11 @@ async function registrarPagamentoPedido(form) {
     }
 }
 
+/**
+ * Executa a rotina da função registrarPagamentoComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function registrarPagamentoComanda(form) {
     const mesaKey = form.dataset.mesaKey;
     const sessaoId = form.dataset.sessaoId;
@@ -1461,6 +2251,11 @@ async function registrarPagamentoComanda(form) {
     }
 }
 
+/**
+ * Executa a rotina da função corrigirPagamentoPedido, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function corrigirPagamentoPedido(form) {
     const pedidoKey = form.dataset.pedidoId;
     const pedido = ultimosDadosRecebidos?.[pedidoKey];
@@ -1507,6 +2302,11 @@ async function corrigirPagamentoPedido(form) {
     }
 }
 
+/**
+ * Executa a rotina da função corrigirPagamentoComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function corrigirPagamentoComanda(form) {
     const mesaKey = form.dataset.mesaKey;
     const sessaoId = form.dataset.sessaoId;
@@ -1554,6 +2354,12 @@ async function corrigirPagamentoComanda(form) {
     }
 }
 
+/**
+ * Executa a rotina da função mostrarFeedbackHistorico, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mensagem Dado utilizado pela função.
+ * @param {unknown} erro Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function mostrarFeedbackHistorico(mensagem, erro = false) {
     const feedback = document.getElementById('commandHistoryFeedback');
     feedback.textContent = mensagem;
@@ -1561,6 +2367,10 @@ function mostrarFeedbackHistorico(mensagem, erro = false) {
     feedback.hidden = false;
 }
 
+/**
+ * Executa a rotina da função fecharCaixaDoDia, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function fecharCaixaDoDia() {
     const data = document.getElementById('cashDate').value;
     if (!data || data !== dataAtualRecife()) {
@@ -1618,6 +2428,10 @@ async function fecharCaixaDoDia() {
     }
 }
 
+/**
+ * Executa a rotina da função reabrirCaixaDoDia, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function reabrirCaixaDoDia() {
     const data = document.getElementById('cashDate').value;
     if (!data || data !== dataAtualRecife()) {
@@ -1671,6 +2485,10 @@ async function reabrirCaixaDoDia() {
     }
 }
 
+/**
+ * Executa a rotina da função renderizarPedidos, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function renderizarPedidos() {
     const container = document.getElementById(filtroAtual === 'historico' ? 'lista-pedidos-historico' : 'lista-pedidos');
     if (!container) return;
@@ -1679,6 +2497,10 @@ function renderizarPedidos() {
         container.innerHTML = `<div class="col-12 text-center text-muted py-5"><h4>Nenhum pedido no momento.</h4></div>`;
         return;
     }
+    const openOrderSections = new Set(
+        Array.from(container.querySelectorAll('details[data-order-section][open]'))
+            .map(details => `${details.dataset.orderKey}:${details.dataset.orderSection}`)
+    );
 
     const activeOrderSearch = normalizarTextoBusca(document.getElementById('activeOrderSearch')?.value || '');
     const activeOrderType = document.getElementById('activeOrderTypeFilter')?.value || 'todos';
@@ -1809,23 +2631,28 @@ function renderizarPedidos() {
         const adicionarProdutoHtml = !permiteAdicionarProdutos
             ? ''
             : pedido.pagamentoConfirmado === true
-                ? '<p class="small text-muted mt-3 mb-0">Não é possível adicionar produtos a um pedido já pago.</p>'
+                ? '<p class="small text-muted mt-3 mb-0">Pedido pago: não é possível adicionar produtos.</p>'
                 : catalogoCardapio.length
-                    ? `<form class="command-add-form" data-action="adicionar-item-pedido" data-pedido-id="${escaparHtml(key)}">
-                            <h4 class="command-add-title">Adicionar produto ao pedido</h4>
-                            <label class="command-add-product-label" for="produto-pedido-${escaparHtml(key)}">Produto do cardápio</label>
-                            <select class="form-select command-add-product" id="produto-pedido-${escaparHtml(key)}" name="produto" required>
-                                <option value="" selected disabled>Selecione um produto...</option>${opcoesCatalogo}
-                            </select>
-                            <label class="command-add-quantity-label" for="quantidade-pedido-${escaparHtml(key)}">Qtd.</label>
-                            <input class="form-control command-add-quantity" id="quantidade-pedido-${escaparHtml(key)}" name="quantidade" type="number" min="1" max="99" value="1" required>
-                            <label class="command-add-crust-label" for="borda-pedido-${escaparHtml(key)}" hidden>Borda</label>
-                            <select class="form-select command-add-crust" id="borda-pedido-${escaparHtml(key)}" name="borda" hidden>
-                                <option value="0" selected>Sem borda</option>
-                            </select>
-                            <button class="btn btn-danger command-add-submit" type="submit">Adicionar ao pedido</button>
-                        </form>`
-                    : '<p class="small text-muted mt-3 mb-0">Carregando o cardápio para adicionar produtos...</p>';
+                    ? `<details class="order-add-product" data-order-section="add" data-order-key="${escaparHtml(key)}">
+                            <summary>Adicionar produto ao pedido</summary>
+                            <form class="command-add-form" data-action="adicionar-item-pedido" data-pedido-id="${escaparHtml(key)}">
+                                <label class="command-add-product-label" for="produto-pedido-${escaparHtml(key)}">Produto do cardápio</label>
+                                <select class="form-select command-add-product" id="produto-pedido-${escaparHtml(key)}" name="produto" required>
+                                    <option value="" selected disabled>Selecione um produto...</option>${opcoesCatalogo}
+                                </select>
+                                <label class="command-add-quantity-label" for="quantidade-pedido-${escaparHtml(key)}">Qtd.</label>
+                                <input class="form-control command-add-quantity" id="quantidade-pedido-${escaparHtml(key)}" name="quantidade" type="number" min="1" max="99" value="1" required>
+                                <label class="command-add-crust-label" for="borda-pedido-${escaparHtml(key)}" hidden>Borda</label>
+                                <select class="form-select command-add-crust" id="borda-pedido-${escaparHtml(key)}" name="borda" hidden>
+                                    <option value="0" selected>Sem borda</option>
+                                </select>
+                                <button class="btn btn-danger command-add-submit" type="submit">Adicionar ao pedido</button>
+                            </form>
+                        </details>`
+                    : `<details class="order-add-product" data-order-section="add" data-order-key="${escaparHtml(key)}">
+                            <summary>Adicionar produto ao pedido</summary>
+                            <p class="small text-muted mb-0">Carregando o cardápio para adicionar produtos...</p>
+                        </details>`;
         const destino = pedidoDeMesa
             ? `Mesa ${numeroMesa}`
             : pedido.entrega === 'Retirada'
@@ -1857,6 +2684,20 @@ function renderizarPedidos() {
         const referenciaLinhaHtml = pedido.entrega === 'Delivery' && referencia
             ? `<p><strong>Referência:</strong> ${escaparHtml(referencia)}</p>`
             : '';
+            const zonaEntrega = String(pedido.zonaEntrega || '').trim();
+        const zonaLinhaHtml = pedido.entrega === 'Delivery' && zonaEntrega
+            ? `<p><strong>Zona:</strong> ${escaparHtml(zonaEntrega)}</p>`
+            : '';
+        const linkMapaLinhaHtml = pedido.entrega === 'Delivery' && pedido.localizacaoMaps
+            ? `<div class="d-flex flex-wrap gap-2 mb-2">
+            <a class="btn btn-sm btn-outline-primary" href="${escaparHtml(pedido.localizacaoMaps)}" target="_blank" rel="noopener noreferrer">Abrir localização no Maps</a>
+            <button class="btn btn-sm btn-outline-success" type="button" data-action="compartilhar-mapa" data-url="${escaparHtml(pedido.localizacaoMaps)}" data-pedido="${escaparHtml(pedido.id || '')}" data-endereco="${escaparHtml(pedido.endereco || '')}">Compartilhar</button>
+            </div>`
+            : '';
+        const trocoPara = Number(pedido.trocoPara);
+        const trocoLinhaHtml = Number.isFinite(trocoPara) && trocoPara > 0
+            ? `<p class="small fw-bold text-dark mb-2"><strong>Troco p/:</strong> R$ ${formatarMoeda(trocoPara)} (Devolver: R$ ${formatarMoeda(Math.max(0, trocoPara - Number(pedido.total || 0)))})</p>`
+            : '';
         const timestamp = obterTimestampPedido(pedido);
         const esperaHtml = filtroAtual === 'ativos' && Number.isFinite(timestamp)
             ? `<span class="order-wait-time ${classeTempoEspera(timestamp)}" data-order-timestamp="${escaparHtml(timestamp)}">${formatarTempoEspera(timestamp)}</span>`
@@ -1879,13 +2720,21 @@ function renderizarPedidos() {
                     <div class="card-body">
                         <h6 class="fw-bold text-danger">${escaparHtml(pedido.cliente || 'Cliente não informado')}</h6>
                         <p class="order-destination"><strong>Destino:</strong> ${escaparHtml(destino)}</p>
-                        <div class="order-contact-details">
-                            <p><strong>Contato:</strong> ${contatoHtml}</p>
-                            ${enderecoLinhaHtml}
-                            ${referenciaLinhaHtml}
-                        </div>
-                        <p class="small text-muted mb-2"><strong>Pagamento:</strong> ${escaparHtml(pedido.pagamento || 'Não informado')}</p>
-                        <p class="small text-muted mb-2"><strong>Pedido recebido:</strong> ${dataPedido ? escaparHtml(dataPedido.exibicao) : 'Data não informada'}</p>
+                        <details class="order-details" data-order-section="info" data-order-key="${escaparHtml(key)}">
+                            <summary>Contato, entrega e pagamento</summary>
+                            <div class="order-details-content">
+                                <div class="order-contact-details">
+                                    <p><strong>Contato:</strong> ${contatoHtml}</p>
+                                    ${enderecoLinhaHtml}
+                                    ${referenciaLinhaHtml}
+                                    ${zonaLinhaHtml}
+                                    ${linkMapaLinhaHtml}
+                                </div>
+                                <p class="small text-muted mb-0"><strong>Pagamento:</strong> ${escaparHtml(pedido.pagamento || 'Não informado')}</p>
+                                ${trocoLinhaHtml}
+                                <p class="small text-muted mb-0"><strong>Pedido recebido:</strong> ${dataPedido ? escaparHtml(dataPedido.exibicao) : 'Data não informada'}</p>
+                            </div>
+                        </details>
 
                         <hr class="my-2">
                         <p class="small fw-bold mb-1">Itens:</p>
@@ -1909,7 +2758,7 @@ function renderizarPedidos() {
                                 </button>
                             ` : ''}
                             ${botaoProximaAcaoHtml}
-                            <button class="btn btn-sm btn-danger w-100 fw-bold" type="button" data-action="status" data-pedido-id="${escaparHtml(key)}" data-status="Cancelado" ${atualizandoStatus ? 'disabled' : ''}>❌ Cancelar pedido</button>
+                            <button class="btn btn-sm btn-outline-danger w-100 fw-bold" type="button" data-action="status" data-pedido-id="${escaparHtml(key)}" data-status="Cancelado" ${atualizandoStatus ? 'disabled' : ''}>Cancelar pedido</button>
                         ` : ''}
                     </div>
                 </article>
@@ -1917,6 +2766,9 @@ function renderizarPedidos() {
         `;
         return cardHtml;
     }).join('');
+    container.querySelectorAll('details[data-order-section]').forEach(details => {
+        details.open = openOrderSections.has(`${details.dataset.orderKey}:${details.dataset.orderSection}`);
+    });
 
     if (pedidosExibidos.length === 0) {
         const filtrosAtivos = filtroAtual === 'ativos' &&
@@ -1935,6 +2787,11 @@ function renderizarPedidos() {
     atualizarTemposEspera();
 }
 
+/**
+ * Executa a rotina da função normalizarTextoBusca, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} valor Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function normalizarTextoBusca(valor) {
     return String(valor ?? '')
         .normalize('NFD')
@@ -1943,16 +2800,32 @@ function normalizarTextoBusca(valor) {
         .trim();
 }
 
+/**
+ * Executa a rotina da função minutosDeEspera, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} timestamp Dado utilizado pela função.
+ * @param {unknown} agora Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function minutosDeEspera(timestamp, agora = Date.now()) {
     return Math.max(0, Math.floor((agora - Number(timestamp)) / 60000));
 }
 
+/**
+ * Executa a rotina da função obterTimestampPedido, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function obterTimestampPedido(pedido) {
     if (pedido.timestamp === null || pedido.timestamp === undefined || pedido.timestamp === '') return Number.NaN;
     const timestamp = Number(pedido.timestamp);
     return Number.isFinite(timestamp) ? timestamp : Number.NaN;
 }
 
+/**
+ * Executa a rotina da função formatarTempoEspera, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} timestamp Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function formatarTempoEspera(timestamp) {
     const minutos = minutosDeEspera(timestamp);
     if (minutos < 1) return 'Agora';
@@ -1962,6 +2835,11 @@ function formatarTempoEspera(timestamp) {
     return minutosRestantes ? `Há ${horas} h ${minutosRestantes} min` : `Há ${horas} h`;
 }
 
+/**
+ * Executa a rotina da função classeTempoEspera, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} timestamp Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function classeTempoEspera(timestamp) {
     const minutos = minutosDeEspera(timestamp);
     if (minutos >= 30) return 'is-late';
@@ -1969,16 +2847,31 @@ function classeTempoEspera(timestamp) {
     return '';
 }
 
+/**
+ * Executa a rotina da função atualizarTemposEspera, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function atualizarTemposEspera() {
     document.querySelectorAll('.order-wait-time[data-order-timestamp]').forEach(elemento => {
         const timestamp = Number(elemento.dataset.orderTimestamp);
         if (!Number.isFinite(timestamp)) return;
-        elemento.textContent = formatarTempoEspera(timestamp);
-        elemento.classList.toggle('is-warning', classeTempoEspera(timestamp) === 'is-warning');
-        elemento.classList.toggle('is-late', classeTempoEspera(timestamp) === 'is-late');
+        const classe = classeTempoEspera(timestamp);
+        const tempo = formatarTempoEspera(timestamp);
+        elemento.textContent = classe === 'is-late' ? `Atenção: ${tempo}` : classe === 'is-warning' ? `Espera: ${tempo}` : tempo;
+        elemento.classList.toggle('is-warning', classe === 'is-warning');
+        elemento.classList.toggle('is-late', classe === 'is-late');
+        const card = elemento.closest('.order-card');
+        card?.classList.toggle('order-wait-warning', classe === 'is-warning');
+        card?.classList.toggle('order-wait-late', classe === 'is-late');
     });
 }
 
+/**
+ * Executa a rotina da função definirRetornoComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mensagem Dado utilizado pela função.
+ * @param {unknown} erro Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function definirRetornoComanda(mensagem, erro = false) {
     const feedback = document.getElementById('commandActionFeedback');
     feedback.textContent = mensagem;
@@ -1986,6 +2879,12 @@ function definirRetornoComanda(mensagem, erro = false) {
     feedback.hidden = false;
 }
 
+/**
+ * Executa a rotina da função definirRetornoPedido, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mensagem Dado utilizado pela função.
+ * @param {unknown} erro Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function definirRetornoPedido(mensagem, erro = false) {
     const feedback = document.getElementById('orderActionFeedback');
     feedback.textContent = mensagem;
@@ -1993,10 +2892,20 @@ function definirRetornoPedido(mensagem, erro = false) {
     feedback.hidden = false;
 }
 
+/**
+ * Executa a rotina da função valorTotalItens, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} itens Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function valorTotalItens(itens) {
     return itens.reduce((total, item) => total + Number(item.preco) * Number(item.quantidade), 0);
 }
 
+/**
+ * Executa a rotina da função atualizarVisibilidadeSegundoSabor, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function atualizarVisibilidadeSegundoSabor(form) {
     const modo = form.elements.quantidadeSabores;
     const segundoSabor = form.elements.segundoSabor;
@@ -2008,6 +2917,12 @@ function atualizarVisibilidadeSegundoSabor(form) {
     segundoSabor.required = meioAMeio;
 }
 
+/**
+ * Executa a rotina da função atualizarOpcoesSabores, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @param {unknown} produto Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function atualizarOpcoesSabores(form, produto) {
     const campoModo = form.querySelector('.command-flavor-mode-field');
     const modo = form.elements.quantidadeSabores;
@@ -2047,6 +2962,12 @@ function atualizarOpcoesSabores(form, produto) {
     atualizarVisibilidadeSegundoSabor(form);
 }
 
+/**
+ * Executa a rotina da função obterSelecaoSaboresComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @param {unknown} produto Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function obterSelecaoSaboresComanda(form, produto) {
     if (!produto.ehPizza) return { nome: produto.nome, preco: produto.preco };
 
@@ -2066,6 +2987,12 @@ function obterSelecaoSaboresComanda(form, produto) {
     };
 }
 
+/**
+ * Executa a rotina da função atualizarOpcoesBorda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @param {unknown} produto Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function atualizarOpcoesBorda(form, produto) {
     const selectBorda = form.elements.borda;
     const labelBorda = form.querySelector('.command-add-crust-label');
@@ -2093,6 +3020,12 @@ function atualizarOpcoesBorda(form, produto) {
     selectBorda.appendChild(option);
 }
 
+/**
+ * Executa a rotina da função atualizarOpcoesAdicionais, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @param {unknown} produto Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function atualizarOpcoesAdicionais(form, produto) {
     const fieldset = form.querySelector('.command-add-extras');
     const container = fieldset?.querySelector('.command-add-extra-options');
@@ -2101,13 +3034,7 @@ function atualizarOpcoesAdicionais(form, produto) {
     const adicionais = Array.isArray(produto?.adicionais) ? produto.adicionais : [];
     container.replaceChildren();
     if (!produto || adicionais.length === 0) {
-        const mensagem = document.createElement('p');
-        mensagem.className = 'command-add-extra-empty';
-        mensagem.textContent = produto
-            ? 'Nenhum adicional disponível para este produto.'
-            : 'Selecione um produto para ver os adicionais.';
-        container.appendChild(mensagem);
-        fieldset.hidden = false;
+        fieldset.hidden = true;
         return;
     }
 
@@ -2126,6 +3053,12 @@ function atualizarOpcoesAdicionais(form, produto) {
     fieldset.hidden = false;
 }
 
+/**
+ * Executa a rotina da função obterAdicionaisSelecionados, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @param {unknown} produto Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function obterAdicionaisSelecionados(form, produto) {
     const adicionais = Array.isArray(produto.adicionais) ? produto.adicionais : [];
     const indices = Array.from(form.querySelectorAll('input[name="adicionais"]:checked'), input => Number(input.value));
@@ -2133,6 +3066,11 @@ function obterAdicionaisSelecionados(form, produto) {
     return indices.map(index => adicionais[index]);
 }
 
+/**
+ * Executa a rotina da função adicionarProdutoAoPedido, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function adicionarProdutoAoPedido(form) {
     const pedidoKey = form.dataset.pedidoId;
     const pedido = ultimosDadosRecebidos?.[pedidoKey];
@@ -2187,6 +3125,13 @@ async function adicionarProdutoAoPedido(form) {
     }
 }
 
+/**
+ * Executa a rotina da função normalizarMesaAtual, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} valorAtual Dado utilizado pela função.
+ * @param {unknown} mesa Dado utilizado pela função.
+ * @param {unknown} novaSessaoId Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function normalizarMesaAtual(valorAtual, mesa, novaSessaoId) {
     const dadosMesa = valorAtual && typeof valorAtual === 'object' && !Array.isArray(valorAtual)
         ? valorAtual
@@ -2215,6 +3160,11 @@ function normalizarMesaAtual(valorAtual, mesa, novaSessaoId) {
     return { dadosMesa: { ...dadosMesa, ativaId, sessoes }, sessao };
 }
 
+/**
+ * Executa a rotina da função incorporarPedidoNaComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedidoKey Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function incorporarPedidoNaComanda(pedidoKey) {
     const pedido = ultimosDadosRecebidos?.[pedidoKey];
     if (!pedido || pedido.entrega !== 'Consumir no local') {
@@ -2277,9 +3227,14 @@ async function incorporarPedidoNaComanda(pedidoKey) {
     }
 }
 
+/**
+ * Executa a rotina da função lancarPedidoInicialMesa, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function lancarPedidoInicialMesa(form) {
     const mesa = String(form.elements.mesa.value || '').trim();
-    const produto = catalogoCardapio.find(item => item.chave === form.elements.produto.value);
+    const produto = obterProdutoSelecionadoComanda(form);
     const selecaoSabores = produto ? obterSelecaoSaboresComanda(form, produto) : null;
     const quantidade = Number(form.elements.quantidade.value);
     const adicionalBorda = Number(form.elements.borda.value || 0);
@@ -2402,12 +3357,7 @@ async function lancarPedidoInicialMesa(form) {
             }
         }
 
-        form.elements.produto.value = '';
-        form.elements.quantidade.value = '1';
-        form.elements.observacao.value = '';
-        atualizarOpcoesSabores(form, null);
-        atualizarOpcoesBorda(form, null);
-        atualizarOpcoesAdicionais(form, null);
+        limparFormularioComanda(form);
         definirRetornoComanda(produto.ehPizza
             ? `Pedido da mesa ${mesa} lançado na comanda e enviado para produção.`
             : `Pedido da mesa ${mesa} lançado na comanda.`);
@@ -2419,10 +3369,15 @@ async function lancarPedidoInicialMesa(form) {
     }
 }
 
+/**
+ * Executa a rotina da função adicionarItemCardapioNaComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} form Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function adicionarItemCardapioNaComanda(form) {
     const mesaKey = form.dataset.mesaKey;
     const sessao = obterComandaAberta(mesaKey);
-    const produto = catalogoCardapio.find(item => item.chave === form.elements.produto.value);
+    const produto = obterProdutoSelecionadoComanda(form);
     const selecaoSabores = produto ? obterSelecaoSaboresComanda(form, produto) : null;
     const quantidade = Number(form.elements.quantidade.value);
     const adicionalBorda = Number(form.elements.borda.value || 0);
@@ -2530,12 +3485,7 @@ async function adicionarItemCardapioNaComanda(form) {
                 return;
             }
         }
-        form.elements.produto.value = '';
-        form.elements.quantidade.value = '1';
-        form.elements.observacao.value = '';
-        atualizarOpcoesSabores(form, null);
-        atualizarOpcoesBorda(form, null);
-        atualizarOpcoesAdicionais(form, null);
+        limparFormularioComanda(form);
         definirRetornoComanda(produto.ehPizza
             ? `${nomeItem} adicionado à comanda da mesa ${sessao.mesa} e enviado para produção.`
             : `${nomeItem} adicionado à comanda da mesa ${sessao.mesa}.`);
@@ -2545,12 +3495,22 @@ async function adicionarItemCardapioNaComanda(form) {
     }
 }
 
+/**
+ * Executa a rotina da função obterComandaAberta, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mesaKey Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function obterComandaAberta(mesaKey) {
     const dadosMesa = ultimasComandas?.[mesaKey];
     const sessao = dadosMesa?.ativaId ? dadosMesa.sessoes?.[dadosMesa.ativaId] : null;
     return sessao?.status === 'aberta' ? sessao : null;
 }
 
+/**
+ * Executa a rotina da função fecharComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mesaKey Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function fecharComanda(mesaKey) {
     const sessao = obterComandaAberta(mesaKey);
     if (!sessao) {
@@ -2583,6 +3543,12 @@ async function fecharComanda(mesaKey) {
     }
 }
 
+/**
+ * Executa a rotina da função excluirComandaFechada, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mesaKey Dado utilizado pela função.
+ * @param {unknown} sessaoId Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function excluirComandaFechada(mesaKey, sessaoId) {
     const sessao = ultimasComandas?.[mesaKey]?.sessoes?.[sessaoId];
     if (!sessao || sessao.status !== 'fechada') {
@@ -2620,6 +3586,12 @@ async function excluirComandaFechada(mesaKey, sessaoId) {
     }
 }
 
+/**
+ * Executa a rotina da função imprimirComandaMesa, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mesaKey Dado utilizado pela função.
+ * @param {unknown} sessaoId Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function imprimirComandaMesa(mesaKey, sessaoId = null) {
     const sessao = sessaoId
         ? ultimasComandas?.[mesaKey]?.sessoes?.[sessaoId]
@@ -2642,6 +3614,11 @@ function imprimirComandaMesa(mesaKey, sessaoId = null) {
     });
 }
 
+/**
+ * Executa a rotina da função pedidoConcluido, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} status Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function pedidoConcluido(status) {
     return [
         'Saiu para entrega',
@@ -2680,6 +3657,11 @@ window.mudarStatus = function(idPedido, novoStatus) {
         });
 };
 
+/**
+ * Executa a rotina da função excluirPedido, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} idPedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function excluirPedido(idPedido) {
     const pedido = ultimosDadosRecebidos?.[idPedido];
     if (!pedido) {
@@ -2708,6 +3690,11 @@ async function excluirPedido(idPedido) {
     }
 }
 
+/**
+ * Executa a rotina da função normalizarTextoCP860, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} valor Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function normalizarTextoCP860(valor) {
     let texto = String(valor ?? '').normalize('NFC');
     texto = texto
@@ -2734,13 +3721,24 @@ function normalizarTextoCP860(valor) {
     return resultado.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Executa a rotina da função codificarTextoCP860, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} texto Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function codificarTextoCP860(texto) {
     return Uint8Array.from([...normalizarTextoCP860(texto)].map(caractere =>
         CP860_BYTES.get(caractere) ?? caractere.charCodeAt(0)
     ));
 }
 
-function quebrarTexto32Colunas(texto, largura = 32) {
+/**
+ * Executa a rotina da função quebrarTexto32Colunas, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} texto Dado utilizado pela função.
+ * @param {unknown} largura Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function quebrarTexto32Colunas(texto, largura = LARGURA_COMANDA) {
     const palavras = normalizarTextoCP860(texto).split(' ').filter(Boolean);
     const linhas = [];
     let linha = '';
@@ -2770,6 +3768,11 @@ function quebrarTexto32Colunas(texto, largura = 32) {
     return linhas;
 }
 
+/**
+ * Executa a rotina da função textoDetalhesItemParaImpressao, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} item Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function textoDetalhesItemParaImpressao(item) {
     const nomeOriginal = String(item?.nome || 'Produto').trim();
     const tamanho = String(item?.size || item?.tamanho || '').trim();
@@ -2839,40 +3842,76 @@ function textoDetalhesItemParaImpressao(item) {
     return { nome, detalhes };
 }
 
-function adicionarLinhaTicket(linhas, texto, negrito = false) {
-    quebrarTexto32Colunas(texto).forEach(linha => linhas.push({ texto: linha, negrito }));
+/**
+ * Executa a rotina da função adicionarLinhaTicket, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} linhas Dado utilizado pela função.
+ * @param {unknown} texto Dado utilizado pela função.
+ * @param {unknown} negrito Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function adicionarLinhaTicket(linhas, texto, negrito = false, largura = LARGURA_COMANDA) {
+    quebrarTexto32Colunas(texto, largura).forEach(linha => linhas.push({ texto: linha, negrito }));
 }
 
-function adicionarDetalheItemTicket(linhas, detalhe) {
+/**
+ * Executa a rotina da função adicionarDetalheItemTicket, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} linhas Dado utilizado pela função.
+ * @param {unknown} detalhe Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function adicionarDetalheItemTicket(linhas, detalhe, largura = LARGURA_COMANDA) {
     const texto = normalizarTextoCP860(detalhe);
+    const larguraInterna = largura - 2;
     const valor = texto.match(/^(.*?)( \(\+ R\$ .+\/un\)| \+ R\$ .+\/un)$/);
-    if (valor && valor[1].length + valor[2].length > 30) {
-        quebrarTexto32Colunas(valor[1], 30).forEach(linha =>
+    if (valor && valor[1].length + valor[2].length > larguraInterna) {
+        quebrarTexto32Colunas(valor[1], larguraInterna).forEach(linha =>
             linhas.push({ texto: `  ${linha}`, negrito: false })
         );
-        linhas.push({ texto: `  ${valor[2].trim().padStart(30)}`, negrito: false });
+        quebrarTexto32Colunas(valor[2].trim(), larguraInterna).forEach(linha =>
+            linhas.push({ texto: `  ${linha.padStart(larguraInterna)}`, negrito: false })
+        );
         return;
     }
 
-    quebrarTexto32Colunas(texto, 30).forEach(linha =>
+    quebrarTexto32Colunas(texto, larguraInterna).forEach(linha =>
         linhas.push({ texto: `  ${linha}`, negrito: false })
     );
 }
 
-function centralizarTexto32Colunas(texto) {
-    const normalizado = normalizarTextoCP860(texto).slice(0, 32);
-    return `${' '.repeat(Math.floor((32 - normalizado.length) / 2))}${normalizado}`;
+/**
+ * Executa a rotina da função centralizarTexto32Colunas, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} texto Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function centralizarTexto32Colunas(texto, largura = LARGURA_COMANDA) {
+    const normalizado = normalizarTextoCP860(texto).slice(0, largura);
+    const espacos = Math.max(0, Math.floor((largura - normalizado.length) / 2));
+    return `${' '.repeat(espacos)}${normalizado}`;
 }
 
-function adicionarLinhaValorTicket(linhas, rotulo, valor, negrito = false) {
+/**
+ * Executa a rotina da função adicionarLinhaValorTicket, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} linhas Dado utilizado pela função.
+ * @param {unknown} rotulo Dado utilizado pela função.
+ * @param {unknown} valor Dado utilizado pela função.
+ * @param {unknown} negrito Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function adicionarLinhaValorTicket(linhas, rotulo, valor, negrito = false, largura = LARGURA_COMANDA) {
     const texto = normalizarTextoCP860(`${rotulo}: ${valor}`);
-    const partes = quebrarTexto32Colunas(texto);
+    const partes = quebrarTexto32Colunas(texto, largura);
     partes.forEach((linha, indice) => linhas.push({
-        texto: indice === partes.length - 1 ? linha.padStart(32) : linha,
+        texto: indice === partes.length - 1 ? linha.padStart(largura) : linha,
         negrito
     }));
 }
 
+/**
+ * Executa a rotina da função obterTaxaEntregaComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @param {unknown} itens Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function obterTaxaEntregaComanda(pedido, itens) {
     const taxaSalva = Number(pedido.taxaEntrega);
     if (pedido.taxaEntrega !== undefined && pedido.taxaEntrega !== null &&
@@ -2891,64 +3930,73 @@ function obterTaxaEntregaComanda(pedido, itens) {
         : 0;
 }
 
-function criarLinhasComanda32Colunas(pedido) {
-    const separador = '-'.repeat(32);
+/**
+ * Executa a rotina da função criarLinhasComanda32Colunas, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function criarLinhasComanda32Colunas(pedido, largura = LARGURA_COMANDA) {
+    const adicionarLinha = (linhas, texto, negrito = false) => adicionarLinhaTicket(linhas, texto, negrito, largura);
+    const adicionarDetalhe = (linhas, detalhe) => adicionarDetalheItemTicket(linhas, detalhe, largura);
+    const adicionarValor = (linhas, rotulo, valor, negrito = false) => adicionarLinhaValorTicket(linhas, rotulo, valor, negrito, largura);
+    const separador = '-'.repeat(largura);
     const itens = Array.isArray(pedido.itens) ? pedido.itens : [];
     const comandaMesa = pedido.tipoImpressao === 'comandaMesa';
     const linhas = [{
-        texto: centralizarTexto32Colunas('MATOS SOFTW PIZZARIA'),
+        texto: centralizarTexto32Colunas("MATOS'SOFT", largura),
         negrito: true
     }];
-    adicionarLinhaTicket(linhas, separador);
+    adicionarLinha(linhas, separador);
     if (comandaMesa) {
-        adicionarLinhaTicket(linhas, `Comanda: Mesa ${pedido.mesa}`);
+        adicionarLinha(linhas, `Comanda: Mesa ${pedido.mesa}`);
         const abertura = obterDataPedido(pedido.timestamp);
-        adicionarLinhaTicket(linhas, `Aberta: ${abertura?.exibicao || 'Nao informada'}`);
+        adicionarLinha(linhas, `Aberta: ${abertura?.exibicao || 'Nao informada'}`);
         if (pedido.fechadaEm) {
             const fechamento = obterDataPedido(pedido.fechadaEm);
-            adicionarLinhaTicket(linhas, `Fechada: ${fechamento?.exibicao || 'Nao informada'}`);
+            adicionarLinha(linhas, `Fechada: ${fechamento?.exibicao || 'Nao informada'}`);
         }
     } else {
-        adicionarLinhaTicket(linhas, `Pedido: ${pedido.id || 'Nao informado'}`);
+        adicionarLinha(linhas, `Pedido: ${pedido.id || 'Nao informado'}`);
 
         const dataPedido = obterDataPedido(pedido.timestamp);
-        adicionarLinhaTicket(linhas, `Data: ${dataPedido?.exibicao || 'Nao informada'}`);
-        adicionarLinhaTicket(linhas, `Cliente: ${pedido.cliente || 'Nao informado'}`);
-        adicionarLinhaTicket(linhas, `Telefone: ${pedido.contato || 'Nao informado'}`);
+        adicionarLinha(linhas, `Data: ${dataPedido?.exibicao || 'Nao informada'}`);
+        adicionarLinha(linhas, `Cliente: ${pedido.cliente || 'Nao informado'}`);
+        adicionarLinha(linhas, `Telefone: ${pedido.contato || 'Nao informado'}`);
         const tipoPedido = pedido.mesa
             ? `Mesa ${pedido.mesa}`
             : pedido.entrega === 'Retirada'
                 ? 'Balcao'
                 : pedido.entrega || 'Nao informado';
-        adicionarLinhaTicket(linhas, `Tipo: ${tipoPedido}`);
-        adicionarLinhaTicket(linhas, `Endereco: ${pedido.endereco || 'Nao informado'}`);
+        adicionarLinha(linhas, `Tipo: ${tipoPedido}`);
+        adicionarLinha(linhas, `Endereco: ${pedido.endereco || 'Nao informado'}`);
 
         const referencia = String(pedido.referencia || '').trim();
-        if (referencia) adicionarLinhaTicket(linhas, `Referencia: ${referencia}`);
+        if (referencia) adicionarLinha(linhas, `Referencia: ${referencia}`);
+        if (pedido.zonaEntrega) adicionarLinha(linhas, `Zona: ${pedido.zonaEntrega}`);
     }
 
-    adicionarLinhaTicket(linhas, separador);
+    adicionarLinha(linhas, separador);
     itens.forEach(item => {
         const detalhes = textoDetalhesItemParaImpressao(item);
         const quantidade = Number(item?.quantidade);
         const quantidadeTexto = Number.isFinite(quantidade)
             ? quantidade.toLocaleString('pt-BR')
             : '1';
-        adicionarLinhaTicket(linhas, `${quantidadeTexto}x ${detalhes.nome}`);
-        detalhes.detalhes.forEach(detalhe => adicionarDetalheItemTicket(linhas, detalhe));
-        adicionarLinhaValorTicket(
+        adicionarLinha(linhas, `${quantidadeTexto}x ${detalhes.nome}`, true);
+        detalhes.detalhes.forEach(detalhe => adicionarDetalhe(linhas, detalhe));
+        adicionarValor(
             linhas,
             'Valor',
             `R$ ${formatarMoeda(Number(item?.preco) * quantidade)}`
         );
     });
 
-    adicionarLinhaTicket(linhas, separador);
+    adicionarLinha(linhas, separador);
     const quantidadeTotal = itens.reduce((total, item) => {
         const quantidade = Number(item?.quantidade);
         return total + (Number.isFinite(quantidade) ? quantidade : 0);
     }, 0);
-    adicionarLinhaTicket(
+    adicionarLinha(
         linhas,
         `Qtd. itens: ${quantidadeTotal.toLocaleString('pt-BR')}`,
         true
@@ -2956,27 +4004,38 @@ function criarLinhasComanda32Colunas(pedido) {
 
     const subtotalItens = itens.reduce((total, item) =>
         total + Number(item?.preco) * Number(item?.quantidade), 0);
-    adicionarLinhaValorTicket(linhas, 'Subtotal', `R$ ${formatarMoeda(subtotalItens)}`);
+    adicionarValor(linhas, 'Subtotal', `R$ ${formatarMoeda(subtotalItens)}`);
     const desconto = Number(pedido.desconto);
     if (Number.isFinite(desconto) && desconto > 0) {
-        adicionarLinhaValorTicket(linhas, 'Desconto', `- R$ ${formatarMoeda(desconto)}`);
+        adicionarValor(linhas, 'Desconto', `- R$ ${formatarMoeda(desconto)}`);
     }
-    if (pedido.cupom) adicionarLinhaTicket(linhas, `Cupom: ${pedido.cupom}`);
+    if (pedido.cupom) adicionarLinha(linhas, `Cupom: ${pedido.cupom}`);
     if (pedido.entrega === 'Delivery') {
         const taxaEntrega = obterTaxaEntregaComanda(pedido, itens);
-        adicionarLinhaValorTicket(linhas, 'Taxa entrega', `R$ ${formatarMoeda(taxaEntrega)}`);
+        adicionarValor(linhas, 'Taxa entrega', `R$ ${formatarMoeda(taxaEntrega)}`);
     }
-    adicionarLinhaTicket(linhas, `Pagamento: ${pedido.pagamento || 'Nao informado'}`, true);
-    adicionarLinhaTicket(linhas, separador);
-    adicionarLinhaValorTicket(linhas, 'TOTAL', `R$ ${formatarMoeda(pedido.total)}`, true);
-    adicionarLinhaTicket(linhas, separador);
+    adicionarLinha(linhas, `Pagamento: ${pedido.pagamento || 'Nao informado'}`, true);
+    const trocoPara = Number(pedido.trocoPara);
+    if (Number.isFinite(trocoPara) && trocoPara > 0) {
+        const totalPedido = Number(pedido.total || 0);
+        const devolver = Math.max(0, trocoPara - totalPedido);
+        adicionarValor(linhas, 'Troco p/', `R$ ${formatarMoeda(trocoPara)}`, true);
+        adicionarValor(linhas, 'Devolver', `R$ ${formatarMoeda(devolver)}`, true);
+    }
+    adicionarLinha(linhas, separador);
+    adicionarValor(linhas, 'TOTAL', `R$ ${formatarMoeda(pedido.total)}`, true);
+    adicionarLinha(linhas, separador);
     linhas.push({
-        texto: centralizarTexto32Colunas('Obrigado pela preferencia!'),
+        texto: centralizarTexto32Colunas('Obrigado pela preferencia!', largura),
         negrito: false
     });
     return linhas;
 }
 
+/**
+ * Executa a rotina da função obterCaracteristicaEscritaBluetooth, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function obterCaracteristicaEscritaBluetooth() {
     if (!window.isSecureContext || typeof navigator.bluetooth?.requestDevice !== 'function') {
         throw new Error('Web Bluetooth indisponível. Use a impressão do navegador ou Chrome/Edge em uma página HTTPS.');
@@ -3030,10 +4089,23 @@ async function obterCaracteristicaEscritaBluetooth() {
     throw new Error('Não encontrei uma característica Bluetooth gravável nos serviços de impressão compatíveis.');
 }
 
+/**
+ * Executa a rotina da função criarDadosESCPOS, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function criarDadosESCPOS(pedido) {
     const linhas = criarLinhasComanda32Colunas(pedido);
     const bytes = [];
+    /**
+     * Define a função constante comando, usada como operação do fluxo da aplicação.
+     * @returns {unknown} Resultado produzido pela função.
+     */
     const comando = (...valores) => bytes.push(...valores);
+    /**
+     * Define a função constante escreverLinha, usada como operação do fluxo da aplicação.
+     * @returns {unknown} Resultado produzido pela função.
+     */
     const escreverLinha = texto => {
         bytes.push(...codificarTextoCP860(texto), 0x0A);
     };
@@ -3043,7 +4115,7 @@ function criarDadosESCPOS(pedido) {
     comando(0x1B, 0x61, 0x01);
     comando(0x1B, 0x45, 0x01);
     comando(0x1D, 0x21, 0x11);
-    escreverLinha('MATOS SOFTW');
+    escreverLinha("MATOS'SOFT");
     escreverLinha('PIZZARIA');
     comando(0x1D, 0x21, 0x00);
     comando(0x1B, 0x45, 0x00);
@@ -3066,6 +4138,11 @@ function criarDadosESCPOS(pedido) {
     return Uint8Array.from(bytes);
 }
 
+/**
+ * Executa a rotina da função imprimirTermicaESCPOS, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function imprimirTermicaESCPOS(pedido) {
     if (impressaoBluetoothEmAndamento) {
         throw new Error('Já existe uma impressão Bluetooth em andamento.');
@@ -3095,66 +4172,113 @@ async function imprimirTermicaESCPOS(pedido) {
     }
 }
 
+/**
+ * Executa a rotina da função imprimirComandaNavegador, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function imprimirComandaNavegador(pedido) {
-    const janelaImpressao = window.open('', '_blank', 'width=300,height=600');
-    if (!janelaImpressao) {
-        mostrarAviso('Não foi possível abrir a comanda. Permita pop-ups para imprimir.', 'warning');
-        return;
-    }
+    return new Promise((resolve) => {
+        const linhas = criarLinhasComanda32Colunas(pedido, LARGURA_COMANDA_NAVEGADOR);
+        const textoComanda = `${linhas.map(linha => linha.negrito
+            ? `<strong>${escaparHtml(linha.texto)}</strong>`
+            : escaparHtml(linha.texto)
+        ).join('\n')}\n\n\n\n`;
 
-    const linhas = criarLinhasComanda32Colunas(pedido);
-    const textoComanda = `${linhas.map(linha => linha.negrito
-        ? `<strong>${escaparHtml(linha.texto)}</strong>`
-        : escaparHtml(linha.texto)
-    ).join('\n')}\n\n\n\n`;
-    janelaImpressao.document.write(`<!doctype html>
-        <html lang="pt-BR">
-        <head>
-            <meta charset="UTF-8">
-            <title>Comanda</title>
-            <style>
-                @page { size: 58mm auto; margin: 0; }
-                html, body {
-                    width: 58mm;
-                    margin: 0;
-                    padding: 0;
-                    background: #fff;
-                }
-                body {
-                    color: #000;
-                    font-family: "Courier New", monospace;
-                    font-size: 9.5px;
-                    line-height: 1.15;
-                }
-                .comprovante {
-                    width: 32ch;
-                    max-width: 32ch;
-                    margin: 0;
-                    font: inherit;
-                    white-space: pre;
-                }
-                @media print {
-                    @page { size: 58mm auto; margin: 0; }
-                    html, body { width: 58mm; margin: 0; padding: 0; }
-                    .comprovante { width: 32ch; max-width: 32ch; }
-                }
-            </style>
-        </head>
-        <body><pre class="comprovante">${textoComanda}</pre>
-            <script>
-                window.onload = () => {
-                    setTimeout(() => {
-                        window.focus();
-                        window.print();
-                    }, 150);
-                    window.onafterprint = () => window.close();
-                };
-            </script>
-        </body>
-        </html>`);
-    janelaImpressao.document.close();
+        const iframeAnterior = document.getElementById('iframeImpressaoComanda');
+        if (iframeAnterior) iframeAnterior.remove();
+
+        const iframe = document.createElement('iframe');
+        iframe.id = 'iframeImpressaoComanda';
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+
+        const doc = iframe.contentWindow.document;
+        doc.open();
+        doc.write(`<!doctype html>
+            <html lang="pt-BR">
+            <head>
+                <meta charset="UTF-8">
+                <title>Comanda</title>
+                <style>
+                    @page {
+                        size: 80mm auto;
+                        margin: 0mm;
+                    }
+                    html, body {
+                        width: 80mm;
+                        margin: 0;
+                        box-sizing: border-box;
+                        background: #fff;
+                    }
+                    body {
+                        padding: 2mm 3mm;
+                        color: #000;
+                        font-family: "Courier New", Courier, monospace;
+                        font-size: 14.5px;
+                        font-weight: 700;
+                        line-height: 1.35;
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                    }
+                    .comprovante {
+                        width: 125%;
+                        margin: 0;
+                        font: inherit;
+                        white-space: pre;
+                        transform: scaleX(0.8);
+                        transform-origin: top left;
+                    }
+                    .comprovante strong {
+                        font-weight: 900;
+                    }
+                    @media print {
+                        @page {
+                            size: 80mm auto;
+                            margin: 0mm;
+                        }
+                    }
+                </style>
+            </head>
+            <body><pre class="comprovante">${textoComanda}</pre></body>
+            </html>`);
+        doc.close();
+
+        let finalizado = false;
+        /**
+         * Define a função constante concluir, usada como operação do fluxo da aplicação.
+         * @returns {unknown} Resultado produzido pela função.
+         */
+        const concluir = () => {
+            if (finalizado) return;
+            finalizado = true;
+            window.setTimeout(() => iframe.remove(), 1000);
+            resolve();
+        };
+
+        iframe.contentWindow.onafterprint = concluir;
+        window.setTimeout(() => {
+            try {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+            } catch (err) {
+                console.error('Erro ao disparar impressão automática:', err);
+            }
+            window.setTimeout(concluir, 2500);
+        }, 250);
+    });
 }
 
+/**
+ * Executa a rotina da função abrirDialogoMetodoImpressao, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} pedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function abrirDialogoMetodoImpressao(pedido) {
     const apiBluetoothDisponivel = typeof navigator.bluetooth?.requestDevice === 'function';
     const bluetoothDisponivel = window.isSecureContext && apiBluetoothDisponivel;
@@ -3168,6 +4292,11 @@ function abrirDialogoMetodoImpressao(pedido) {
     printMethodDialog.showModal();
 }
 
+/**
+ * Executa a rotina da função imprimirComanda, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} idPedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function imprimirComanda(idPedido) {
     const pedido = ultimosDadosRecebidos?.[idPedido];
     if (!pedido) {
@@ -3181,6 +4310,11 @@ function imprimirComanda(idPedido) {
     });
 }
 
+/**
+ * Executa a rotina da função selecionarAbaPainel, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} aba Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function selecionarAbaPainel(aba) {
     sincronizarDataPadraoHistorico();
     const abaAtiva = ['ativos', 'comandas', 'historico', 'caixa'].includes(aba) ? aba : 'ativos';

@@ -4,11 +4,13 @@
     <meta charset="UTF-8">
     <base href="/">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#191919">
     <title>Administração | Projeto Pizzaria</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/css/admin.css">
     <link rel="shortcut icon" href="/imagens/favicon.ico" type="image/x-icon">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="/imagens/icon-192.png">
+    <meta name="theme-color" id="theme-color-meta" content=" #1e4a57">
 </head>
 <body>
     <main id="adminLoading" class="admin-loading" role="status">Verificando acesso...</main>
@@ -27,26 +29,41 @@
         </header>
 
         <main class="container admin-main">
+            <div id="adminConnectionStatus" class="admin-connection-status" role="status" aria-live="polite" hidden>
+                Sem conexão com a internet. Você poderá continuar preenchendo, mas alterações serão enviadas somente após reconectar.
+            </div>
+            <section id="adminDashboard" class="admin-dashboard" aria-label="Resumo operacional">
+                <article class="admin-dashboard-card">
+                    <span>Produtos</span>
+                    <strong id="dashboardProductCount">0</strong>
+                </article>
+                <article class="admin-dashboard-card">
+                    <span>Disponíveis</span>
+                    <strong id="dashboardAvailableCount">0</strong>
+                </article>
+                <article class="admin-dashboard-card">
+                    <span>Esgotados</span>
+                    <strong id="dashboardUnavailableCount">0</strong>
+                </article>
+                <article class="admin-dashboard-card">
+                    <span>Ofertas / Cupons</span>
+                    <strong><span id="dashboardOfferCount">0</span> / <span id="dashboardCouponCount">0</span></strong>
+                </article>
+            </section>
             <div class="admin-tabs" role="tablist" aria-label="Gerenciamento" aria-orientation="horizontal">
                 <button id="adminTabProducts" class="admin-tab active" type="button" role="tab" data-admin-tab="products" aria-selected="true" aria-controls="adminPanelProducts" tabindex="0">Produtos</button>
                 <button id="adminTabOffers" class="admin-tab" type="button" role="tab" data-admin-tab="offers" aria-selected="false" aria-controls="adminPanelOffers" tabindex="-1">Ofertas</button>
                 <button id="adminTabCombos" class="admin-tab" type="button" role="tab" data-admin-tab="combos" aria-selected="false" aria-controls="adminPanelCombos" tabindex="-1">Combos</button>
                 <button id="adminTabCoupons" class="admin-tab" type="button" role="tab" data-admin-tab="coupons" aria-selected="false" aria-controls="adminPanelCoupons" tabindex="-1">Cupons</button>
-                <button id="adminTabHours" class="admin-tab" type="button" role="tab" data-admin-tab="hours" aria-selected="false" aria-controls="adminPanelHours" tabindex="-1">Funcionamento</button> 
+                <button id="adminTabHours" class="admin-tab" type="button" role="tab" data-admin-tab="hours" aria-selected="false" aria-controls="adminPanelHours" tabindex="-1">Funcionamento</button>
+                <button id="adminTabProfile" class="admin-tab" type="button" role="tab" data-admin-tab="profile" aria-selected="false" aria-controls="adminPanelProfile" tabindex="-1">Perfil</button>
             </div>
-            <p id="adminFeedback" class="admin-feedback" role="status" aria-live="polite" hidden></p>
+            <p id="adminFeedback" class="admin-feedback" role="status" aria-live="polite" hidden>
+                <span id="adminFeedbackText"></span>
+                <button id="adminFeedbackClose" class="admin-feedback-close" type="button" aria-label="Fechar mensagem">&times;</button>
+            </p>
 
             <section id="adminPanelProducts" role="tabpanel" aria-labelledby="adminTabProducts" tabindex="0" data-admin-panel="products">
-                <div id="catalogImportCard" class="admin-form card mb-4">
-                    <h2 class="h5">Catálogo atual do site</h2>
-                    <p class="mb-2">Importe uma vez os produtos que hoje estão fixos no código. Eles passarão a ser editáveis aqui, sem alterar o fluxo de compra.</p>
-                    <p id="catalogImportStatus" class="text-muted mb-3">Verificando catálogo...</p>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button id="importCatalogButton" class="btn btn-outline-danger" type="button" disabled>Importar catálogo atual</button>
-                        <button id="startEmptyCatalogButton" class="btn btn-outline-secondary" type="button" disabled>Iniciar catálogo vazio</button>
-                    </div>
-                    <small class="form-text mt-2">Para uma nova pizzaria, inicie vazio para ocultar os produtos de demonstração e cadastrar o próprio cardápio sem importação.</small>
-                </div>
                 <div class="admin-section-heading">
                     <div>
                         <h2>Cadastrar produto</h2>
@@ -56,42 +73,156 @@
                 </div>
                 <div id="productFormPanel" hidden>
                     <form id="productForm" class="admin-form card">
+                        <div id="productDraftActions" class="product-draft-actions" hidden>
+                            <span>Há um rascunho salvo neste dispositivo.</span>
+                            <button id="restoreProductDraft" class="btn btn-outline-secondary btn-sm" type="button">Restaurar</button>
+                            <button id="discardProductDraft" class="btn btn-outline-danger btn-sm" type="button">Descartar</button>
+                        </div>
+                        <nav class="product-form-progress" aria-label="Etapas do cadastro">
+                            <button type="button" class="product-form-step active" data-product-step-button="1" aria-current="step">
+                                <span>1</span>
+                                Básico
+                            </button>
+                            <button type="button" class="product-form-step" data-product-step-button="2">
+                                <span>2</span>
+                                Preço e imagem
+                            </button>
+                            <button type="button" class="product-form-step" data-product-step-button="3">
+                                <span>3</span>
+                                Opções
+                            </button>
+                        </nav>
                         <div class="row g-3">
-                            <div class="col-12 col-md-6">
+                            <div class="col-12 col-md-6" data-product-step="1">
                                 <label class="form-label" for="productName">Nome</label>
-                                <input class="form-control" id="productName" name="name" maxlength="100" required>
+                                <input class="form-control" id="productName" name="name" maxlength="100" autocomplete="off" required>
                             </div>
-                            <div class="col-12 col-md-6">
+                            <div class="col-12 col-md-6" data-product-step="1">
                                 <label class="form-label" for="productCategory">Categoria</label>
                                 <input class="form-control" id="productCategory" name="category" list="productCategories" maxlength="60" required placeholder="Ex.: Pizzas">
                                 <datalist id="productCategories"></datalist>
                             </div>
-                            <div class="col-12">
+                            <div class="col-12" data-product-step="1">
                                 <label class="form-label" for="productDescription">Descrição</label>
                                 <textarea class="form-control" id="productDescription" name="description" rows="2" maxlength="300"></textarea>
                             </div>
-                            <div class="col-12 col-md-4">
-                                <label class="form-label" for="productPrice">Preço (R$)</label>
-                                <input class="form-control" id="productPrice" name="price" type="number" min="0.01" max="50000" step="0.01" required>
+                            <div class="col-12 col-md-6" data-product-step="2">
+                                <label class="form-label" for="productPrice">Preço base (R$)</label>
+                                <input class="form-control" id="productPrice" name="price" type="number" inputmode="decimal" min="0.01" max="50000" step="0.01" required>
+                                <small class="form-text">Se cadastrar tamanhos, os preços deles substituem o preço base.</small>
                             </div>
-                            <div class="col-12 col-md-8">
+                            <div class="col-12 col-md-6" data-product-step="2">
                                 <label class="form-label" for="productImage">URL da imagem (opcional)</label>
-                                <input class="form-control" id="productImage" name="image" type="text" maxlength="1000" placeholder="/imagens/guarana.webp">
+                                <input class="form-control" id="productImage" name="image" type="text" maxlength="1000" placeholder="#">
                             </div>
-                            <div class="col-12 col-md-8 offset-md-4">
+                            <div class="col-12" data-product-step="2">
                                 <label class="form-label" for="productImageFile">Ou envie uma imagem</label>
                                 <input class="form-control" id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp">
+                                <small class="form-text">JPG, PNG ou WebP, até 5 MB. A imagem será ajustada dentro de 500 x 273 px, sem corte nem deformação; pode sobrar espaço nas bordas.</small>
                                 <small id="productImageUploadStatus" class="image-upload-status" role="status" aria-live="polite"></small>
+                                <img id="productImagePreview" class="product-image-preview" alt="Pré-visualização do produto" hidden>
                             </div>
-                            <div class="col-12">
-                                <fieldset class="admin-additional-editor" id="newProductAdditionalEditor">
-                                    <legend>Adicionais disponíveis (opcional)</legend>
-                                    <div class="admin-additional-list"></div>
-                                    <button class="btn btn-outline-secondary btn-sm" type="button" data-action="add-additional">Adicionar adicional</button>
-                                </fieldset>
+                            <div class="col-12" data-product-step="2">
+                                <details class="admin-optional-details">
+                                    <summary class="fw-semibold">Tamanhos e meio a meio (opcional)</summary>
+                                    <div class="row g-3 mt-1">
+                                        <div class="col-12">
+                                            <label class="form-label d-block">Tamanhos disponíveis e preços</label>
+                                            <div class="row g-2" id="productSizesBox">
+                                                <div class="col-12 col-md-4">
+                                                    <div class="input-group">
+                                                        <span class="input-group-text">
+                                                            <input class="form-check-input mt-0 size-check" type="checkbox" value="Pequena" id="sizeP">
+                                                        </span>
+                                                        <label class="input-group-text" for="sizeP">Pequena</label>
+                                                        <input type="number" step="0.01" min="0" class="form-control size-price" data-size="Pequena" placeholder="R$" disabled>
+                                                    </div>
+                                                </div>
+                                                <div class="col-12 col-md-4">
+                                                    <div class="input-group">
+                                                        <span class="input-group-text">
+                                                            <input class="form-check-input mt-0 size-check" type="checkbox" value="Média" id="sizeM">
+                                                        </span>
+                                                        <label class="input-group-text" for="sizeM">Média</label>
+                                                        <input type="number" step="0.01" min="0" class="form-control size-price" data-size="Média" placeholder="R$" disabled>
+                                                    </div>
+                                                </div>
+                                                <div class="col-12 col-md-4">
+                                                    <div class="input-group">
+                                                        <span class="input-group-text">
+                                                            <input class="form-check-input mt-0 size-check" type="checkbox" value="Grande" id="sizeG">
+                                                        </span>
+                                                        <label class="input-group-text" for="sizeG">Grande</label>
+                                                        <input type="number" step="0.01" min="0" class="form-control size-price" data-size="Grande" placeholder="R$" disabled>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-12">
+                                            <div class="form-check">
+                                                <input class="form-check-input" id="productHalfAndHalf" name="halfAndHalf" type="checkbox" checked>
+                                                <label class="form-check-label" for="productHalfAndHalf">Permitir este sabor em pizzas meio a meio</label>
+                                            </div>
+                                            <small class="form-text">O cliente poderá escolher pizza inteira ou meio a meio quando houver tamanhos cadastrados.</small>
+                                        </div>
+                                    </div>
+                                </details>
+                            </div>
+                            <div class="col-12" data-product-step="3">
+                                <details class="admin-optional-details">
+                                    <summary class="fw-semibold">Opções de escolha (opcional)</summary>
+                                    <div class="mt-3">
+                                        <fieldset class="admin-additional-editor" id="newProductCrustEditor">
+                                            <legend>Grupo de opções (borda, cobertura etc.)</legend>
+                                            <label class="admin-editor-field" for="productPizzaChoiceLabel">
+                                                <span>Nome do grupo de opções</span>
+                                                <input class="form-control" id="productPizzaChoiceLabel" value="Borda recheada" maxlength="60">
+                                            </label>
+                                            <p class="form-text mb-0">Use para uma escolha única com preço extra. Para itens que podem ser marcados juntos, use os adicionais.</p>
+                                            <div class="admin-additional-list" id="newProductCrustOptions"></div>
+                                            <button class="btn btn-outline-secondary btn-sm" type="button" data-action="add-crust-option">Adicionar opção</button>
+                                        </fieldset>
+                                    </div>
+                                </details>
+                            </div>
+                            <div class="col-12" data-product-step="3">
+                                <details class="admin-optional-details">
+                                    <summary class="fw-semibold">Observação e adicionais (opcional)</summary>
+                                    <div class="row g-3 mt-1">
+                                        <div class="col-12">
+                                            <div class="form-check">
+                                                <input class="form-check-input" id="productObservation" name="observation" type="checkbox">
+                                                <label class="form-check-label" for="productObservation">Permitir observação neste produto</label>
+                                            </div>
+                                            <input class="form-control mt-2" id="productObservationPlaceholder" name="observationPlaceholder" maxlength="120" placeholder="Ex.: sem cebola, adicionar milho" disabled>
+                                        </div>
+                                        <div class="col-12">
+                                            <fieldset class="admin-additional-editor" id="newProductAdditionalEditor">
+                                                <legend>Adicionais disponíveis</legend>
+                                                <div class="admin-additional-list"></div>
+                                                <button class="btn btn-outline-secondary btn-sm" type="button" data-action="add-additional">Adicionar adicional</button>
+                                            </fieldset>
+                                        </div>
+                                    </div>
+                                </details>
+                            </div>
+                            <div class="col-12" data-product-step="3">
+                                <aside id="productFormSummary" class="product-form-summary" aria-label="Resumo do produto" hidden>
+                                    <p class="product-form-summary-title">Resumo antes de cadastrar</p>
+                                    <dl>
+                                        <div><dt>Nome</dt><dd data-summary="name">-</dd></div>
+                                        <div><dt>Seção</dt><dd data-summary="category">-</dd></div>
+                                        <div><dt>Preço</dt><dd data-summary="price">-</dd></div>
+                                        <div><dt>Imagem</dt><dd data-summary="image">Não adicionada</dd></div>
+                                    </dl>
+                                </aside>
                             </div>
                         </div>
-                        <button class="btn btn-danger mt-3 align-self-start" type="submit">Cadastrar produto</button>
+                        <div class="product-form-actions">
+                            <button id="productFormBack" class="btn btn-outline-secondary" type="button" hidden>Voltar</button>
+                            <button id="productFormNext" class="btn btn-danger" type="button">Continuar</button>
+                            <button id="productFormSubmit" class="btn btn-danger" type="submit" hidden>Cadastrar produto</button>
+                        </div>
                     </form>
                 </div>
 
@@ -125,6 +256,16 @@
                         </div>
                         <button id="clearAdminProductFilters" class="btn btn-outline-secondary" type="button">Limpar filtros</button>
                         <p id="adminProductFilterSummary" class="admin-product-filter-summary" role="status" aria-live="polite"></p>
+                    </div>
+                    <div id="adminProductBatchActions" class="admin-product-batch-actions" hidden>
+                        <label class="form-check mb-0">
+                            <input id="selectAllVisibleProducts" class="form-check-input" type="checkbox">
+                            <span class="form-check-label">Selecionar visíveis</span>
+                        </label>
+                        <button id="batchEnableProducts" class="btn btn-outline-secondary btn-sm" type="button">Disponibilizar</button>
+                        <button id="batchDisableProducts" class="btn btn-outline-secondary btn-sm" type="button">Marcar esgotados</button>
+                        <button id="batchDeleteProducts" class="btn btn-outline-danger btn-sm" type="button">Excluir selecionados</button>
+                        <span id="selectedProductCount" class="admin-selected-product-count">0 selecionados</span>
                     </div>
                     <div id="productsByCategory" class="admin-list">
                         <p class="text-muted">Carregando produtos...</p>
@@ -207,6 +348,7 @@
                         <div class="col-12">
                             <label class="form-label" for="comboImageFile">Ou envie uma imagem</label>
                             <input class="form-control" id="comboImageFile" type="file" accept="image/jpeg,image/png,image/webp">
+                            <small class="form-text">JPG, PNG ou WebP, até 5 MB. A imagem será ajustada dentro de 500 x 273 px, sem corte nem deformação; pode sobrar espaço nas bordas.</small>
                             <small id="comboImageUploadStatus" class="image-upload-status" role="status" aria-live="polite"></small>
                         </div>
                         <div class="col-12">
@@ -232,7 +374,7 @@
                 <div class="admin-section-heading">
                     <div>
                         <h2>Liberar cupom</h2>
-                        <p>Clientes podem aplicar cupons ativos no checkout. O desconto é calculado sobre os produtos, não sobre a entrega.</p>
+                        <p>Cupons ativos e dentro da validade aparecem para todos no cardápio. O desconto é calculado sobre os produtos, não sobre a entrega.</p>
                     </div>
                 </div>
                 <form id="couponForm" class="admin-form card">
@@ -299,9 +441,52 @@
                             <label class="form-label" for="storeHoursText">Texto exibido no topo do site</label>
                             <input class="form-control" type="text" id="storeHoursText" name="displayText" maxlength="120" placeholder="Terça a domingo, 18h às 23h. Segunda-feira fechada" required>
                         </div>
-                        </div>
-                        <button class="btn btn-danger mt-3 align-self-start" type="submit">Salvar horário</button>
                     </div>
+                    <button class="btn btn-danger mt-3 align-self-start" type="submit">Salvar horário</button>
+                </form>
+            </section>
+
+            <section id="adminPanelProfile" role="tabpanel" aria-labelledby="adminTabProfile" tabindex="0" data-admin-panel="profile" hidden>
+                <div class="admin-section-heading">
+                    <div>
+                        <h2>Perfil da loja</h2>
+                        <p>Personalize a logo exibida no topo do site e adicione um banner promocional opcional. As imagens enviadas são convertidas automaticamente para WebP.</p>
+                    </div>
+                </div>
+                <form id="storeProfileForm" class="admin-form card admin-profile-form">
+                    <div class="row g-4 admin-profile-grid">
+                        <div class="col-12">
+                            <label class="form-label" for="storeNameInput">Nome da loja</label>
+                            <input class="form-control" id="storeNameInput" name="storeName" type="text" maxlength="80" placeholder="Matos'Soft">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="storeDescriptionInput">Descrição do header</label>
+                            <input class="form-control" id="storeDescriptionInput" name="storeDescription" type="text" maxlength="160" placeholder="Pizzas, Esfirras, Hambúrgueres e Bebidas - Delivery rápido e atendimento especial.">
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label" for="storeLogoUrl">URL da logo (opcional)</label>
+                            <input class="form-control" id="storeLogoUrl" name="logoUrl" type="text" maxlength="1000" placeholder="#">
+                            <label class="form-label mt-3" for="storeLogoFile">Ou envie uma nova logo</label>
+                            <input class="form-control" id="storeLogoFile" type="file" accept="image/jpeg,image/png,image/webp">
+                            <small id="storeLogoUploadStatus" class="image-upload-status d-block mt-1" role="status" aria-live="polite"></small>
+                            <div class="admin-profile-preview mt-3">
+                                <img id="storeLogoPreview" src="#" alt="Pré-visualização da logo" class="img-thumbnail admin-profile-logo-preview" hidden>
+                                <button id="removeStoreLogoButton" class="btn btn-outline-secondary btn-sm" type="button">Remover logo</button>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label" for="storeBannerUrl">URL do banner (opcional)</label>
+                            <input class="form-control" id="storeBannerUrl" name="bannerUrl" type="text" maxlength="1000" placeholder="https://...">
+                            <label class="form-label mt-3" for="storeBannerFile">Ou envie um banner</label>
+                            <input class="form-control" id="storeBannerFile" type="file" accept="image/jpeg,image/png,image/webp">
+                            <small id="storeBannerUploadStatus" class="image-upload-status d-block mt-1" role="status" aria-live="polite"></small>
+                            <div class="admin-profile-preview mt-3">
+                                <img id="storeBannerPreview" src="" alt="Pré-visualização do banner" class="img-thumbnail admin-profile-banner-preview" hidden>
+                                <button id="removeStoreBannerButton" class="btn btn-outline-secondary btn-sm" type="button">Remover banner</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button class="btn btn-danger mt-3 align-self-start" type="submit">Salvar perfil</button>
                 </form>
             </section>
         </main>

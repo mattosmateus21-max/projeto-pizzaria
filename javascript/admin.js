@@ -1,17 +1,21 @@
 import { app, db } from './firebase.js';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js';
 import { get, onValue, push, ref, remove, update } from 'https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js';
+import './tema.js';
 
 const auth = getAuth(app);
 const loading = document.getElementById('adminLoading');
 const panel = document.getElementById('adminPanel');
 const feedback = document.getElementById('adminFeedback');
+const feedbackText = document.getElementById('adminFeedbackText');
+const feedbackClose = document.getElementById('adminFeedbackClose');
 const adminConfirmDialog = document.getElementById('adminConfirmDialog');
 const adminConfirmTitle = document.getElementById('adminConfirmTitle');
 const adminConfirmMessage = document.getElementById('adminConfirmMessage');
 const adminConfirmCancel = document.getElementById('adminConfirmCancel');
 const adminConfirmAccept = document.getElementById('adminConfirmAccept');
-const fallbackImage = '/imagens/combo.webp';
+const fallbackImage = '';
+const fallbackComboImage = '#';
 const cloudinaryCloudName = 'mcjw7i5y';
 const cloudinaryUploadPreset = 'imagens';
 const maxImageSizeBytes = 5 * 1024 * 1024;
@@ -30,10 +34,30 @@ let sections = {};
 let offers = {};
 let combos = {};
 let coupons = {};
-let menuCatalog = [];
-let legacyProducts = [];
-let catalogMigrated = false;
+let currentAdminUser = null;
+const selectedProductIds = new Set();
+const productDraftKey = 'matos-soft-product-draft';
 
+function writeAdminLog(action, targetId = '', details = '') {
+    if (!currentAdminUser) return;
+    const logRef = push(ref(db, 'logsAdministrativos'));
+    update(ref(db), {
+        [`logsAdministrativos/${logRef.key}`]: {
+            acao: action,
+            alvoId: targetId,
+            detalhes: details,
+            usuarioId: currentAdminUser.uid,
+            usuarioEmail: currentAdminUser.email || '',
+            criadoEm: Date.now()
+        }
+    }).catch(error => console.error('Não foi possível registrar a ação administrativa:', error));
+}
+
+/**
+ * Executa a rotina da função uploadCloudinaryImage, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} file Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function uploadCloudinaryImage(file) {
     if (!allowedImageTypes.has(file.type)) {
         throw new Error('Use uma imagem JPG, PNG ou WebP.');
@@ -59,7 +83,15 @@ async function uploadCloudinaryImage(file) {
     return result.secure_url;
 }
 
-async function optimizeImage(file) {
+/**
+ * Executa a rotina da função optimizeImage, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} file Dado utilizado pela função.
+ * @param {unknown} width Dado utilizado pela função.
+ * @param {unknown} height Dado utilizado pela função.
+ * @param {unknown} contain Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+async function optimizeImage(file, { width = optimizedImageWidth, height = optimizedImageHeight, contain = false } = {}) {
     if (!allowedImageTypes.has(file.type)) {
         throw new Error('Use uma imagem JPG, PNG ou WebP.');
     }
@@ -74,39 +106,52 @@ async function optimizeImage(file) {
         await image.decode();
 
         const canvas = document.createElement('canvas');
-        canvas.width = optimizedImageWidth;
-        canvas.height = optimizedImageHeight;
         const context = canvas.getContext('2d');
         if (!context) {
             throw new Error('Não foi possível processar a imagem neste navegador.');
         }
 
-        const targetRatio = optimizedImageWidth / optimizedImageHeight;
-        const sourceRatio = image.naturalWidth / image.naturalHeight;
-        let sourceX = 0;
-        let sourceY = 0;
-        let sourceWidth = image.naturalWidth;
-        let sourceHeight = image.naturalHeight;
-        if (sourceRatio > targetRatio) {
-            sourceWidth = image.naturalHeight * targetRatio;
-            sourceX = (image.naturalWidth - sourceWidth) / 2;
+        if (contain) {
+            // Mantém a proporção e centraliza a imagem sem cortar ou ampliar o original.
+            canvas.width = width;
+            canvas.height = height;
+            const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight, 1);
+            const drawWidth = image.naturalWidth * scale;
+            const drawHeight = image.naturalHeight * scale;
+            const offsetX = (width - drawWidth) / 2;
+            const offsetY = (height - drawHeight) / 2;
+            context.drawImage(
+                image,
+                0,
+                0,
+                image.naturalWidth,
+                image.naturalHeight,
+                offsetX,
+                offsetY,
+                drawWidth,
+                drawHeight
+            );
         } else {
-            sourceHeight = image.naturalWidth / targetRatio;
-            sourceY = (image.naturalHeight - sourceHeight) / 2;
+            // Corta centralizado; usado no banner da loja.
+            canvas.width = width;
+            canvas.height = height;
+            const targetRatio = width / height;
+            const sourceRatio = image.naturalWidth / image.naturalHeight;
+            let sourceX = 0;
+            let sourceY = 0;
+            let sourceWidth = image.naturalWidth;
+            let sourceHeight = image.naturalHeight;
+            if (sourceRatio > targetRatio) {
+                sourceWidth = image.naturalHeight * targetRatio;
+                sourceX = (image.naturalWidth - sourceWidth) / 2;
+            } else {
+                sourceHeight = image.naturalWidth / targetRatio;
+                sourceY = (image.naturalHeight - sourceHeight) / 2;
+            }
+            context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
         }
-        context.drawImage(
-            image,
-            sourceX,
-            sourceY,
-            sourceWidth,
-            sourceHeight,
-            0,
-            0,
-            optimizedImageWidth,
-            optimizedImageHeight
-        );
 
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.82));
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.85));
         if (!blob || blob.type !== 'image/webp') {
             throw new Error('Não foi possível converter a imagem para WebP neste navegador.');
         }
@@ -117,7 +162,16 @@ async function optimizeImage(file) {
     }
 }
 
-function connectCloudinaryUploader(fileInput, urlInput, status, preview) {
+/**
+ * Executa a rotina da função connectCloudinaryUploader, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} fileInput Dado utilizado pela função.
+ * @param {unknown} urlInput Dado utilizado pela função.
+ * @param {unknown} status Dado utilizado pela função.
+ * @param {unknown} preview Dado utilizado pela função.
+ * @param {unknown} imageOptions Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function connectCloudinaryUploader(fileInput, urlInput, status, preview, imageOptions = {}) {
     fileInput.addEventListener('change', async () => {
         const file = fileInput.files?.[0];
         if (!file) return;
@@ -125,7 +179,7 @@ function connectCloudinaryUploader(fileInput, urlInput, status, preview) {
         status.textContent = 'Otimizando imagem...';
         status.classList.remove('is-error');
         try {
-            const optimizedFile = await optimizeImage(file);
+            const optimizedFile = await optimizeImage(file, imageOptions);
             status.textContent = 'Enviando imagem otimizada...';
             const imageUrl = await uploadCloudinaryImage(optimizedFile);
             urlInput.value = imageUrl;
@@ -147,23 +201,78 @@ function connectCloudinaryUploader(fileInput, urlInput, status, preview) {
     });
 }
 
+/**
+ * Executa a rotina da função notify, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} message Dado utilizado pela função.
+ * @param {unknown} isError Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function notify(message, isError = false) {
-    feedback.textContent = message;
+    feedbackText.textContent = message;
     feedback.classList.toggle('is-error', isError);
+    feedback.setAttribute('role', isError ? 'alert' : 'status');
+    feedback.setAttribute('aria-live', isError ? 'assertive' : 'polite');
     feedback.hidden = false;
+    feedback.classList.remove('is-leaving');
+    void feedback.offsetWidth;
+    feedback.classList.add('is-visible');
+
+    clearTimeout(feedbackHideTimer);
+    feedbackHideTimer = window.setTimeout(() => dismissFeedback(), isError ? 7000 : 4500);
 }
+
+let feedbackHideTimer;
+
+function dismissFeedback() {
+    clearTimeout(feedbackHideTimer);
+    if (feedback.hidden) return;
+    feedback.classList.add('is-leaving');
+    feedback.classList.remove('is-visible');
+    window.setTimeout(() => {
+        feedback.hidden = true;
+        feedback.classList.remove('is-leaving');
+    }, 180);
+}
+
+feedbackClose.addEventListener('click', dismissFeedback);
 
 connectCloudinaryUploader(
     document.getElementById('productImageFile'),
     document.getElementById('productImage'),
-    document.getElementById('productImageUploadStatus')
+    document.getElementById('productImageUploadStatus'),
+    document.getElementById('productImagePreview'),
+    { contain: true }
 );
 connectCloudinaryUploader(
     document.getElementById('comboImageFile'),
     document.getElementById('comboImage'),
-    document.getElementById('comboImageUploadStatus')
+    document.getElementById('comboImageUploadStatus'),
+    null,
+    { contain: true }
+);
+connectCloudinaryUploader(
+    document.getElementById('storeLogoFile'),
+    document.getElementById('storeLogoUrl'),
+    document.getElementById('storeLogoUploadStatus'),
+    document.getElementById('storeLogoPreview'),
+    { width: 250, height: 250, contain: true }
+);
+connectCloudinaryUploader(
+    document.getElementById('storeBannerFile'),
+    document.getElementById('storeBannerUrl'),
+    document.getElementById('storeBannerUploadStatus'),
+    document.getElementById('storeBannerPreview'),
+    { width: 1600, height: 400 }
 );
 
+/**
+ * Executa a rotina da função makeButton, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} label Dado utilizado pela função.
+ * @param {unknown} className Dado utilizado pela função.
+ * @param {unknown} action Dado utilizado pela função.
+ * @param {unknown} id Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function makeButton(label, className, action, id) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -174,10 +283,23 @@ function makeButton(label, className, action, id) {
     return button;
 }
 
+/**
+ * Executa a rotina da função asEntries, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} value Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function asEntries(value) {
     return Object.entries(value || {}).filter(([, record]) => record && typeof record === 'object');
 }
 
+/**
+ * Executa a rotina da função confirmarAcao, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} mensagem Dado utilizado pela função.
+ * @param {unknown} titulo Dado utilizado pela função.
+ * @param {unknown} confirmar Dado utilizado pela função.
+ * @param {unknown} tom Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function confirmarAcao(mensagem, { titulo = 'Confirmar ação', confirmar = 'Confirmar', tom = 'danger' } = {}) {
     adminConfirmTitle.textContent = titulo;
     adminConfirmMessage.textContent = mensagem;
@@ -201,6 +323,12 @@ adminConfirmDialog.addEventListener('cancel', event => {
 });
 
 const adminTabs = Array.from(document.querySelectorAll('[data-admin-tab]'));
+/**
+ * Executa a rotina da função ativarAbaAdmin, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} selectedTab Dado utilizado pela função.
+ * @param {unknown} focar Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function ativarAbaAdmin(selectedTab, focar = false) {
     adminTabs.forEach(tab => {
         const active = tab === selectedTab;
@@ -237,6 +365,14 @@ adminTabs.forEach(button => {
     });
 });
 
+/**
+ * Executa a rotina da função configurarSecaoRecolhivel, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} toggleId Dado utilizado pela função.
+ * @param {unknown} panelId Dado utilizado pela função.
+ * @param {unknown} labelExpandir Dado utilizado pela função.
+ * @param {unknown} labelRecolher Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function configurarSecaoRecolhivel(toggleId, panelId, labelExpandir, labelRecolher) {
     const toggle = document.getElementById(toggleId);
     const content = document.getElementById(panelId);
@@ -275,6 +411,7 @@ onAuthStateChanged(auth, async user => {
             window.location.replace('/admin-login.html');
             return;
         }
+        currentAdminUser = user;
         loading.hidden = true;
         panel.hidden = false;
         startListeners();
@@ -284,6 +421,35 @@ onAuthStateChanged(auth, async user => {
     }
 });
 
+/**
+ * Executa a rotina da função startListeners, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function updateAdminDashboard() {
+    const productRecords = asEntries(products);
+    const availableCount = productRecords.filter(([, product]) => product.disponivel !== false).length;
+    document.getElementById('dashboardProductCount').textContent = String(productRecords.length);
+    document.getElementById('dashboardAvailableCount').textContent = String(availableCount);
+    document.getElementById('dashboardUnavailableCount').textContent = String(productRecords.length - availableCount);
+    document.getElementById('dashboardOfferCount').textContent = String(asEntries(offers).length);
+    document.getElementById('dashboardCouponCount').textContent = String(asEntries(coupons).length);
+}
+
+function updateConnectionStatus() {
+    const status = document.getElementById('adminConnectionStatus');
+    status.hidden = navigator.onLine;
+}
+
+window.addEventListener('online', () => {
+    updateConnectionStatus();
+    notify('Conexão restabelecida. Você pode salvar alterações novamente.');
+});
+window.addEventListener('offline', () => {
+    updateConnectionStatus();
+    notify('Você ficou offline. Alterações não podem ser enviadas até reconectar.', true);
+});
+updateConnectionStatus();
+
 function startListeners() {
     onValue(ref(db, 'produtos'), snapshot => {
         products = snapshot.val() || {};
@@ -291,6 +457,7 @@ function startListeners() {
         refreshCatalogOptions();
         renderSections();
         refreshCategoryOptions();
+        updateAdminDashboard();
     }, error => {
         console.error('Erro ao carregar produtos:', error);
         notify('Não foi possível carregar produtos. Verifique as regras do Realtime Database.', true);
@@ -303,30 +470,11 @@ function startListeners() {
         console.error('Erro ao carregar seções:', error);
         notify('Não foi possível carregar as seções do cardápio.', true);
     });
-    onValue(ref(db, 'catalogoMigrado'), snapshot => {
-        catalogMigrated = snapshot.val() === true;
-        const status = document.getElementById('catalogImportStatus');
-        const button = document.getElementById('importCatalogButton');
-        const startEmptyButton = document.getElementById('startEmptyCatalogButton');
-        status.textContent = catalogMigrated
-            ? 'Catálogo gerenciado ativo. Edite os produtos abaixo; as alterações são publicadas automaticamente.'
-            : 'Os produtos de demonstração ainda estão ativos. Importe-os ou inicie um catálogo vazio para uma nova pizzaria.';
-        button.disabled = catalogMigrated;
-        button.textContent = catalogMigrated ? 'Catálogo gerenciado ativo' : 'Importar catálogo atual';
-        startEmptyButton.disabled = catalogMigrated;
-        startEmptyButton.textContent = catalogMigrated ? 'Catálogo já iniciado' : 'Iniciar catálogo vazio';
-        loadMenuCatalog().catch(error => {
-            console.error('Erro ao carregar catálogo para ofertas e combos:', error);
-            notify('Não foi possível ler o cardápio atual para montar ofertas e combos.', true);
-        });
-    }, error => {
-        console.error('Erro ao verificar importação do catálogo:', error);
-        notify('Não foi possível verificar o status do catálogo.', true);
-    });
     onValue(ref(db, 'ofertas'), snapshot => {
         offers = snapshot.val() || {};
         renderOffers();
         refreshCatalogOptions();
+        updateAdminDashboard();
     }, error => {
         console.error('Erro ao carregar ofertas:', error);
         notify('Não foi possível carregar ofertas.', true);
@@ -341,6 +489,7 @@ function startListeners() {
     onValue(ref(db, 'cupons'), snapshot => {
         coupons = snapshot.val() || {};
         renderCoupons();
+        updateAdminDashboard();
     }, error => {
         console.error('Erro ao carregar cupons:', error);
         notify('Não foi possível carregar cupons.', true);
@@ -363,29 +512,293 @@ function startListeners() {
         });
 
         form.elements.openTime.value = data.abertura || '18:00';
-        form.element.closeTime.value = data.fechamento || '23:00';
-        form.element.displayText.value = data.textoExibicao || '';
+        form.elements.closeTime.value = data.fechamento || '23:00';
+        form.elements.displayText.value = data.textoExibicao || '';
     }, error => {
         console.error('Erro ao carregar horário:', error);
         notify('Não foi possível carregar o horário de funcionamento.', true);
     });
 }
 
+// O preço base é necessário somente quando nenhum tamanho foi cadastrado.
+const productBasePrice = document.getElementById('productPrice');
+const productBasePriceField = productBasePrice.closest('.col-12');
+/**
+ * Define a função constante updateProductBasePriceRequirement, usada como operação do fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela função.
+ */
+const updateProductBasePriceRequirement = () => {
+    const usesPizzaSizes = Boolean(document.querySelector('#productSizesBox .size-check:checked'));
+    productBasePrice.required = !usesPizzaSizes;
+    productBasePriceField.hidden = usesPizzaSizes;
+};
+updateProductBasePriceRequirement();
+document.getElementById('productSizesBox')?.addEventListener('change', updateProductBasePriceRequirement);
+
+document.getElementById('productSizesBox')?.addEventListener('change', event => {
+    const check = event.target.closest('.size-check');
+    if (!check) return;
+    const priceInput = check.closest('.input-group')?.querySelector('.size-price');
+    if (!priceInput) return;
+
+    priceInput.disabled = !check.checked;
+    if (check.checked) {
+        priceInput.focus();
+    } else {
+        priceInput.value = '';
+    }
+});
+
+const newProductCrustEditor = document.getElementById('newProductCrustEditor');
+newProductCrustEditor.addEventListener('change', event => {
+    const check = event.target.closest('.crust-check');
+    if (!check) return;
+    const priceInput = check.closest('.admin-crust-option-row')?.querySelector('.crust-price');
+    if (priceInput) priceInput.disabled = !check.checked;
+});
+newProductCrustEditor.addEventListener('click', handleCrustOptionEditorClick);
+resetCrustOptions();
+
+const productObservation = document.getElementById('productObservation');
+const productObservationPlaceholder = document.getElementById('productObservationPlaceholder');
+productObservation.addEventListener('change', () => {
+    productObservationPlaceholder.disabled = !productObservation.checked;
+});
+
+const productForm = document.getElementById('productForm');
+const productFormBack = document.getElementById('productFormBack');
+const productFormNext = document.getElementById('productFormNext');
+const productFormSubmit = document.getElementById('productFormSubmit');
+let productFormStep = 1;
+
+function showProductFormStep(step) {
+    productFormStep = Math.max(1, Math.min(3, step));
+    productForm.querySelectorAll('[data-product-step]').forEach(field => {
+        field.classList.toggle(
+            'product-form-step-hidden',
+            Number(field.dataset.productStep) !== productFormStep
+        );
+    });
+    productForm.querySelectorAll('[data-product-step-button]').forEach(button => {
+        const buttonStep = Number(button.dataset.productStepButton);
+        button.classList.toggle('active', buttonStep === productFormStep);
+        button.classList.toggle('completed', buttonStep < productFormStep);
+        if (buttonStep === productFormStep) button.setAttribute('aria-current', 'step');
+        else button.removeAttribute('aria-current');
+    });
+    productFormBack.hidden = productFormStep === 1;
+    productFormNext.hidden = productFormStep === 3;
+    productFormSubmit.hidden = productFormStep !== 3;
+    if (productFormStep === 3) updateProductFormSummary();
+    document.getElementById('productFormPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function updateProductFormSummary() {
+    const summary = document.getElementById('productFormSummary');
+    if (!summary) return;
+    const sizeChecks = Array.from(document.querySelectorAll('#productSizesBox .size-check:checked'));
+    let price = Number(productForm.elements.price.value);
+    if (sizeChecks.length) {
+        const sizePrices = sizeChecks
+            .map(check => Number(check.closest('.input-group')?.querySelector('.size-price')?.value))
+            .filter(value => Number.isFinite(value) && value > 0);
+        if (sizePrices.length) price = Math.min(...sizePrices);
+    }
+    summary.hidden = false;
+    summary.querySelector('[data-summary="name"]').textContent = productForm.elements.name.value.trim() || '-';
+    summary.querySelector('[data-summary="category"]').textContent = productForm.elements.category.value.trim() || '-';
+    summary.querySelector('[data-summary="price"]').textContent = price > 0
+        ? `R$ ${price.toFixed(2).replace('.', ',')}`
+        : '-';
+    const imageUrl = productForm.elements.image.value.trim();
+    summary.querySelector('[data-summary="image"]').textContent = imageUrl
+        ? 'URL adicionada'
+        : 'Não adicionada';
+}
+
+function validateProductFormStep(step) {
+    if (step === 1) {
+        const name = productForm.elements.name;
+        const category = productForm.elements.category;
+        if (!name.value.trim()) {
+            name.reportValidity();
+            name.focus();
+            return false;
+        }
+        if (!category.value.trim()) {
+            category.reportValidity();
+            category.focus();
+            return false;
+        }
+        return true;
+    }
+    if (step === 2) {
+        const sizeChecks = Array.from(document.querySelectorAll('#productSizesBox .size-check:checked'));
+        if (!sizeChecks.length) {
+            if (!productForm.elements.price.checkValidity()) {
+                productForm.elements.price.reportValidity();
+                productForm.elements.price.focus();
+                return false;
+            }
+        } else {
+            for (const check of sizeChecks) {
+                const priceInput = check.closest('.input-group')?.querySelector('.size-price');
+                if (!priceInput?.value || Number(priceInput.value) <= 0 || Number(priceInput.value) > 50000) {
+                    notify(`Informe um preço válido para o tamanho ${check.value}.`, true);
+                    priceInput?.focus();
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    return true;
+}
+
+productFormBack.addEventListener('click', () => showProductFormStep(productFormStep - 1));
+productFormNext.addEventListener('click', () => {
+    if (validateProductFormStep(productFormStep)) showProductFormStep(productFormStep + 1);
+});
+productForm.querySelectorAll('[data-product-step-button]').forEach(button => {
+    button.addEventListener('click', () => {
+        const targetStep = Number(button.dataset.productStepButton);
+        if (targetStep <= productFormStep) {
+            showProductFormStep(targetStep);
+            return;
+        }
+        for (let step = 1; step < targetStep; step += 1) {
+            if (!validateProductFormStep(step)) return;
+        }
+        showProductFormStep(targetStep);
+    });
+});
+productForm.elements.image.addEventListener('input', () => {
+    const preview = document.getElementById('productImagePreview');
+    const imageUrl = productForm.elements.image.value.trim();
+    if (/^https?:\/\/\S+$/i.test(imageUrl) || imageUrl.startsWith('/')) {
+        preview.src = imageUrl;
+        preview.hidden = false;
+    } else {
+        preview.hidden = true;
+    }
+});
+showProductFormStep(1);
+
+function saveProductDraft() {
+    if (productFormStep < 1) return;
+    const draft = {
+        name: productForm.elements.name.value,
+        category: productForm.elements.category.value,
+        description: productForm.elements.description.value,
+        price: productForm.elements.price.value,
+        image: productForm.elements.image.value,
+        halfAndHalf: productForm.elements.halfAndHalf.checked,
+        observation: productForm.elements.observation.checked,
+        observationPlaceholder: productForm.elements.observationPlaceholder.value,
+        step: productFormStep
+    };
+    if (draft.name || draft.category || draft.description || draft.price || draft.image) {
+        localStorage.setItem(productDraftKey, JSON.stringify(draft));
+        document.getElementById('productDraftActions').hidden = false;
+    }
+}
+
+function restoreProductDraft() {
+    const stored = localStorage.getItem(productDraftKey);
+    if (!stored) return;
+    try {
+        const draft = JSON.parse(stored);
+        productForm.elements.name.value = draft.name || '';
+        productForm.elements.category.value = draft.category || '';
+        productForm.elements.description.value = draft.description || '';
+        productForm.elements.price.value = draft.price || '';
+        productForm.elements.image.value = draft.image || '';
+        productForm.elements.halfAndHalf.checked = draft.halfAndHalf !== false;
+        productForm.elements.observation.checked = draft.observation === true;
+        productForm.elements.observationPlaceholder.value = draft.observationPlaceholder || '';
+        productObservationPlaceholder.disabled = !productForm.elements.observation.checked;
+        updateProductBasePriceRequirement();
+        showProductFormStep(draft.step || 1);
+        notify('Rascunho restaurado.');
+    } catch (error) {
+        localStorage.removeItem(productDraftKey);
+    }
+}
+
+productForm.addEventListener('input', saveProductDraft);
+productForm.addEventListener('change', saveProductDraft);
+
+const draftActions = document.getElementById('productDraftActions');
+if (localStorage.getItem(productDraftKey)) draftActions.hidden = false;
+
+document.getElementById('restoreProductDraft').addEventListener('click', restoreProductDraft);
+document.getElementById('discardProductDraft').addEventListener('click', () => {
+    localStorage.removeItem(productDraftKey);
+    draftActions.hidden = true;
+    notify('Rascunho descartado.');
+});
+
 document.getElementById('productForm').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const submit = form.querySelector('[type="submit"]');
+    if (!navigator.onLine) {
+        notify('Sem conexão. O rascunho foi mantido neste dispositivo; reconecte e tente novamente.', true);
+        return;
+    }
+    if (productFormStep !== 3) {
+        for (let step = 1; step <= 2; step += 1) {
+            if (!validateProductFormStep(step)) {
+                showProductFormStep(step);
+                return;
+            }
+        }
+        showProductFormStep(3);
+        return;
+    }
     submit.disabled = true;
+    const submitLabel = submit.textContent;
+    submit.textContent = 'Cadastrando...';
     try {
         const name = form.elements.name.value.trim();
         const description = form.elements.description.value.trim();
         const category = canonicalSectionName(form.elements.category.value);
-        const price = Number(form.elements.price.value);
         const imageInput = form.elements.image.value.trim();
+        const crustChoice = collectCrustOptions(newProductCrustEditor);
         const additionals = collectAdditionals(document.getElementById('newProductAdditionalEditor'));
-        if (!name || !category || category.length > 60 || !Number.isFinite(price) || price <= 0 || price > 50000) {
-            throw new Error('Informe nome, seção e um preço válido.');
+
+        // Coleta os tamanhos marcados em #productSizesBox
+        const sizeEntries = Array.from(document.querySelectorAll('#productSizesBox .size-check:checked')).map(check => {
+            const priceInput = check.closest('.input-group')?.querySelector('.size-price');
+            const sizePrice = Number(priceInput?.value);
+            if (!Number.isFinite(sizePrice) || sizePrice <= 0 || sizePrice > 50000) {
+                throw new Error(`Informe um preço válido para o tamanho ${check.value}.`);
+            }
+            return {
+                valor: check.value,
+                rotulo: `${check.value} — R$ ${sizePrice.toFixed(2).replace('.', ',')}`,
+                preco: Math.round(sizePrice * 100) / 100
+            };
+        });
+        const isPizza = sizeEntries.length > 0 || crustChoice.options.length > 0 || /pizza/i.test(category);
+        let price = Number(form.elements.price?.value);
+        if (sizeEntries.length) {
+            price = Math.min(...sizeEntries.map(item => item.preco));
         }
+
+        if (!name || !category || category.length > 60 || !Number.isFinite(price) || price <= 0 || price > 50000) {
+            throw new Error('Informe nome, seção e um preço válido (ou marque pelo menos um tamanho).');
+        }
+        const normalizedName = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+        const duplicateProduct = asEntries(products).some(([, product]) => {
+            const existingName = String(product.nome || '').normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+            return existingName === normalizedName;
+        });
+        if (duplicateProduct) {
+            throw new Error(`Já existe um produto cadastrado com o nome "${name}".`);
+        }
+
         let imageUrl = fallbackImage;
         if (imageInput) {
             const isAbsoluteHttpUrl = /^https?:\/\/\S+$/i.test(imageInput);
@@ -395,109 +808,83 @@ document.getElementById('productForm').addEventListener('submit', async event =>
             }
             imageUrl = imageInput;
         }
+
+        const productData = {
+            nome: name,
+            descricao: description,
+            categoria: category,
+            tipo: isPizza ? 'pizza' : 'produto',
+            preco: Math.round(price * 100) / 100,
+            permiteMeioAMeio: isPizza && sizeEntries.length > 0 && form.elements.halfAndHalf.checked,
+            observacao: form.elements.observation.checked,
+            adicionais: additionals.length ? additionals : {},
+            adicionaisDefinidos: true,
+            disponivel: true,
+            atualizadoEm: Date.now()
+        };
+        if (imageUrl) productData.imagemUrl = imageUrl;
+
+        const optionGroups = [];
+        if (sizeEntries.length) {
+            optionGroups.push({
+                rotulo: 'Tamanho',
+                classe: 'pizza-size',
+                obrigatorio: true,
+                opcoes: sizeEntries
+            });
+        }
+        if (crustChoice.options.length) {
+            const choices = /^borda\b/i.test(crustChoice.label)
+                ? [{ valor: 'Sem borda', rotulo: 'Sem borda', extra: 0, selecionada: true }, ...crustChoice.options]
+                : crustChoice.options;
+            optionGroups.push({
+                rotulo: crustChoice.label,
+                classe: 'pizza-crust',
+                obrigatorio: true,
+                opcoes: choices
+            });
+        }
+        if (optionGroups.length) productData.opcoes = optionGroups;
+        if (form.elements.observation.checked) {
+            productData.observacaoPlaceholder = form.elements.observationPlaceholder.value.trim()
+                || 'Ex.: sem cebola, adicionar milho';
+        }
+
         const productRef = push(ref(db, 'produtos'));
         const updates = {
-            [`produtos/${productRef.key}`]: {
-                nome: name,
-                descricao: description,
-                categoria: category,
-                preco: Math.round(price * 100) / 100,
-                imagemUrl: imageUrl,
-                adicionais: additionals.length ? additionals : {},
-                adicionaisDefinidos: true,
-                disponivel: true,
-                atualizadoEm: Date.now()
-            }
+            [`produtos/${productRef.key}`]: productData
         };
+
         addSectionIfMissing(category, updates);
         await update(ref(db), updates);
+
         form.reset();
+        form.querySelectorAll('details').forEach(section => {
+            section.open = false;
+        });
+        document.querySelectorAll('#productSizesBox .size-price').forEach(input => {
+            input.disabled = true;
+            input.value = '';
+        });
+        updateProductBasePriceRequirement();
+        resetCrustOptions();
+        productObservationPlaceholder.disabled = true;
         document.querySelector('#newProductAdditionalEditor .admin-additional-list').replaceChildren();
+        const preview = document.getElementById('productImagePreview');
+        preview.hidden = true;
+        preview.removeAttribute('src');
+        document.getElementById('productFormSummary').hidden = true;
+        localStorage.removeItem(productDraftKey);
+        document.getElementById('productDraftActions').hidden = true;
+        showProductFormStep(1);
+        writeAdminLog('produto_cadastrado', productRef.key, name);
         notify('Produto cadastrado e publicado no cardápio.');
     } catch (error) {
         console.error('Erro ao cadastrar produto:', error);
         notify(error.message || 'Não foi possível cadastrar o produto.', true);
     } finally {
         submit.disabled = false;
-    }
-});
-
-document.getElementById('importCatalogButton').addEventListener('click', async event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-        if (catalogMigrated) throw new Error('O catálogo já foi importado.');
-        if (!legacyProducts.length) {
-            await loadMenuCatalog();
-        }
-        if (!legacyProducts.length) throw new Error('Nenhum produto fixo foi encontrado para importar.');
-        if (!await confirmarAcao(
-            `Importar ${legacyProducts.length} produtos do cardápio atual e passar a usar o catálogo gerenciado?`,
-            { titulo: 'Importar catálogo?', confirmar: 'Importar catálogo', tom: 'warning' }
-        )) {
-            return;
-        }
-
-        const updates = { catalogoMigrado: true };
-        const existingSections = asEntries(sections);
-        const existingNames = new Set(existingSections.map(([, section]) => String(section.nome || '').trim().toLocaleLowerCase('pt-BR')));
-        const canonicalNames = new Map(existingSections.map(([, section]) => [
-            String(section.nome || '').trim().toLocaleLowerCase('pt-BR'),
-            String(section.nome || '').trim()
-        ]));
-        const importedProducts = legacyProducts.map(product => ({
-            ...product,
-            categoria: canonicalNames.get(product.categoria.toLocaleLowerCase('pt-BR')) || product.categoria
-        }));
-        const sectionNames = [...new Set(importedProducts.map(product => product.categoria))];
-        existingSections.forEach(([id, section]) => {
-            if (section.ativo === false && sectionNames.some(name =>
-                name.toLocaleLowerCase('pt-BR') === String(section.nome || '').trim().toLocaleLowerCase('pt-BR')
-            )) updates[`secoes/${id}/ativo`] = true;
-        });
-        let nextOrder = existingSections.length;
-        sectionNames.forEach(name => {
-            if (existingNames.has(name.toLocaleLowerCase('pt-BR'))) return;
-            const sectionRef = push(ref(db, 'secoes'));
-            updates[`secoes/${sectionRef.key}`] = { nome: name, ordem: nextOrder++, ativo: true };
-        });
-        importedProducts.forEach(product => {
-            const productRef = push(ref(db, 'produtos'));
-            updates[`produtos/${productRef.key}`] = { ...product, atualizadoEm: Date.now() };
-        });
-        await update(ref(db), updates);
-        notify(`Catálogo importado: ${legacyProducts.length} produtos publicados.`);
-    } catch (error) {
-        console.error('Erro ao importar catálogo:', error);
-        notify(error.message || 'Não foi possível importar o catálogo.', true);
-    } finally {
-        button.disabled = catalogMigrated;
-    }
-});
-
-document.getElementById('startEmptyCatalogButton').addEventListener('click', async event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-        if (catalogMigrated) return;
-        if (!await confirmarAcao(
-            'Iniciar um catálogo vazio? Os produtos de demonstração deixarão de aparecer no cardápio público, mas não serão apagados do código. Você poderá cadastrar seções e produtos pelo painel.',
-            { titulo: 'Iniciar catálogo vazio?', confirmar: 'Iniciar catálogo', tom: 'warning' }
-        )) return;
-
-        await update(ref(db), { catalogoMigrado: true });
-        catalogMigrated = true;
-        document.getElementById('catalogImportStatus').textContent =
-            'Catálogo vazio iniciado. Cadastre seções e produtos abaixo para publicá-los no cardápio.';
-        document.getElementById('importCatalogButton').disabled = true;
-        document.getElementById('importCatalogButton').textContent = 'Catálogo gerenciado ativo';
-        button.textContent = 'Catálogo já iniciado';
-        notify('Catálogo vazio iniciado. Cadastre seções e produtos para publicar o novo cardápio.');
-    } catch (error) {
-        console.error('Erro ao iniciar catálogo vazio:', error);
-        notify('Não foi possível iniciar o catálogo vazio. Tente novamente.', true);
-    } finally {
-        button.disabled = catalogMigrated;
+        submit.textContent = submitLabel;
     }
 });
 
@@ -531,6 +918,10 @@ document.getElementById('sectionForm').addEventListener('submit', async event =>
     }
 });
 
+/**
+ * Executa a rotina da função renderProducts, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function renderProducts() {
     const container = document.getElementById('productsByCategory');
     container.replaceChildren();
@@ -591,10 +982,37 @@ function renderProducts() {
         records.forEach(([id, product]) => {
             const row = document.createElement('article');
             row.className = 'admin-product admin-product-edit';
+            const imageSlot = document.createElement('div');
+            imageSlot.className = 'admin-product-image-slot';
+            const imagePlaceholder = document.createElement('span');
+            imagePlaceholder.className = 'admin-product-image-placeholder';
+            imagePlaceholder.setAttribute('role', 'img');
+            imagePlaceholder.setAttribute('aria-label', 'Sem foto');
             const image = document.createElement('img');
-            image.src = product.imagemUrl || fallbackImage;
             image.alt = '';
-            image.onerror = () => { image.src = fallbackImage; };
+            image.hidden = true;
+            image.addEventListener('load', () => {
+                image.hidden = false;
+                imagePlaceholder.hidden = true;
+            });
+            image.addEventListener('error', () => {
+                image.hidden = true;
+                imagePlaceholder.hidden = false;
+            });
+            if (product.imagemUrl) image.src = product.imagemUrl;
+            imageSlot.append(imagePlaceholder, image);
+            const batchSelect = document.createElement('input');
+            batchSelect.type = 'checkbox';
+            batchSelect.className = 'form-check-input admin-product-batch-checkbox';
+            batchSelect.dataset.batchProductId = id;
+            batchSelect.checked = selectedProductIds.has(id);
+            batchSelect.setAttribute('aria-label', `Selecionar ${product.nome || 'produto'} para ações em lote`);
+            batchSelect.addEventListener('change', () => {
+                if (batchSelect.checked) selectedProductIds.add(id);
+                else selectedProductIds.delete(id);
+                updateSelectedProductCount();
+            });
+            imageSlot.append(batchSelect);
             const form = document.createElement('div');
             form.className = 'admin-product-editor';
             form.dataset.productId = id;
@@ -607,7 +1025,7 @@ function renderProducts() {
             categoryInput.input.setAttribute('list', 'productCategories');
             categoryInput.input.maxLength = 60;
             categoryInput.input.required = true;
-            const imageInput = createEditorField('Imagem (caminho ou URL)', product.imagemUrl || fallbackImage, 'text', 'image');
+            const imageInput = createEditorField('Imagem (caminho ou URL)', product.imagemUrl || '', 'text', 'image');
             imageInput.input.maxLength = 1000;
             const uploadInput = document.createElement('input');
             uploadInput.className = 'form-control form-control-sm';
@@ -616,8 +1034,11 @@ function renderProducts() {
             uploadInput.setAttribute('aria-label', `Enviar nova imagem para ${product.nome || 'produto'}`);
             const uploadStatus = document.createElement('small');
             uploadStatus.className = 'image-upload-status';
-            imageInput.wrapper.append(uploadInput, uploadStatus);
-            connectCloudinaryUploader(uploadInput, imageInput.input, uploadStatus, image);
+            const imageHelp = document.createElement('small');
+            imageHelp.className = 'form-text';
+            imageHelp.textContent = 'JPG, PNG ou WebP, até 5 MB. Ajustada dentro de 500 x 273 px, sem corte nem deformação.';
+            imageInput.wrapper.append(uploadInput, imageHelp, uploadStatus);
+            connectCloudinaryUploader(uploadInput, imageInput.input, uploadStatus, image, { contain: true });
             const editorFields = [name.wrapper, description.wrapper, categoryInput.wrapper, imageInput.wrapper];
             const additionalEditor = createAdditionalEditor(
                 product.adicionaisDefinidos === true || Array.isArray(product.adicionais) || product.adicionais
@@ -627,20 +1048,74 @@ function renderProducts() {
             additionalEditor.dataset.productId = id;
             editorFields.push(additionalEditor);
             const options = Array.isArray(product.opcoes) ? product.opcoes : [];
+            const hasPizzaSize = options.some(group => group.classe === 'pizza-size');
+            if (hasPizzaSize) {
+                const halfAndHalfLabel = document.createElement('label');
+                halfAndHalfLabel.className = 'form-check';
+                const halfAndHalf = document.createElement('input');
+                halfAndHalf.className = 'form-check-input';
+                halfAndHalf.type = 'checkbox';
+                halfAndHalf.dataset.field = 'half-and-half';
+                halfAndHalf.checked = product.permiteMeioAMeio !== false;
+                const halfAndHalfText = document.createElement('span');
+                halfAndHalfText.className = 'form-check-label';
+                halfAndHalfText.textContent = 'Permitir este sabor em pizzas meio a meio';
+                halfAndHalfLabel.append(halfAndHalf, halfAndHalfText);
+                editorFields.push(halfAndHalfLabel);
+            }
+            const observationLabel = document.createElement('label');
+            observationLabel.className = 'form-check';
+            const observation = document.createElement('input');
+            observation.className = 'form-check-input';
+            observation.type = 'checkbox';
+            observation.dataset.field = 'observation';
+            observation.checked = product.observacao === true;
+            const observationText = document.createElement('span');
+            observationText.className = 'form-check-label';
+            observationText.textContent = 'Permitir observação neste produto';
+            observationLabel.append(observation, observationText);
+            editorFields.push(observationLabel);
+            const observationPlaceholder = createEditorField(
+                'Texto de exemplo da observação',
+                product.observacaoPlaceholder || 'Ex.: sem cebola, adicionar milho',
+                'text',
+                'observation-placeholder'
+            );
+            observationPlaceholder.input.maxLength = 120;
+            observationPlaceholder.input.disabled = !observation.checked;
+            observation.addEventListener('change', () => {
+                observationPlaceholder.input.disabled = !observation.checked;
+            });
+            editorFields.push(observationPlaceholder.wrapper);
             const optionPriceInputs = [];
+            let hasChoiceGroup = false;
             options.forEach((group, groupIndex) => {
+                if (group.classe === 'pizza-crust') {
+                    editorFields.push(createProductChoiceGroupEditor(group, groupIndex, id));
+                    hasChoiceGroup = true;
+                    return;
+                }
                 (group.opcoes || []).forEach((option, optionIndex) => {
-                    if (!Number.isFinite(Number(option.preco))) return;
-                    const field = createEditorField(`${group.rotulo}: ${option.valor}`, Number(option.preco).toFixed(2), 'number', 'option-price');
-                    field.input.min = '0.01';
-                    field.input.max = '50000';
-                    field.input.step = '0.01';
-                    field.input.dataset.group = String(groupIndex);
-                    field.input.dataset.option = String(optionIndex);
-                    optionPriceInputs.push(field.input);
-                    editorFields.push(field.wrapper);
+                    if (Number.isFinite(Number(option.preco))) {
+                        const field = createEditorField(`${group.rotulo}: ${option.valor}`, Number(option.preco).toFixed(2), 'number', 'option-price');
+                        field.input.min = '0.01';
+                        field.input.max = '50000';
+                        field.input.step = '0.01';
+                        field.input.dataset.group = String(groupIndex);
+                        field.input.dataset.option = String(optionIndex);
+                        optionPriceInputs.push(field.input);
+                        editorFields.push(field.wrapper);
+                    }
                 });
             });
+            const addChoiceGroup = makeButton(
+                'Adicionar grupo de opções',
+                'btn btn-outline-secondary btn-sm',
+                'add-product-choice-group',
+                id
+            );
+            addChoiceGroup.hidden = hasChoiceGroup;
+            editorFields.push(addChoiceGroup);
             if (!optionPriceInputs.length) {
                 const price = createEditorField('Preço (R$)', String(Number(product.preco) || ''), 'number', 'price');
                 price.input.min = '0.01';
@@ -658,15 +1133,95 @@ function renderProducts() {
             actions.className = 'admin-product-actions';
             const save = makeButton('Salvar alterações', 'btn btn-danger btn-sm', 'save-product', id);
             const toggle = makeButton(available ? 'Marcar esgotado' : 'Ativar', 'btn btn-outline-secondary btn-sm', 'toggle-product', id);
+            const cancel = makeButton('Cancelar edição', 'btn btn-outline-secondary btn-sm', 'cancel-product-edit', id);
             const deleteButton = makeButton('Excluir', 'btn btn-outline-danger btn-sm', 'delete-product', id);
-            actions.append(availability, save, toggle, deleteButton);
-            row.append(image, form, actions);
+            actions.append(availability, save, cancel, toggle, deleteButton);
+            row.append(imageSlot, form, actions);
             group.append(row);
         });
         container.append(group);
     });
 }
 
+function updateSelectedProductCount() {
+    const count = selectedProductIds.size;
+    document.getElementById('selectedProductCount').textContent = `${count} selecionado${count === 1 ? '' : 's'}`;
+    document.getElementById('adminProductBatchActions').hidden = count === 0;
+}
+
+async function runBatchProductAvailability(disponivel) {
+    if (!selectedProductIds.size) return;
+    if (!navigator.onLine) {
+        notify('Reconecte à internet antes de aplicar ações em lote.', true);
+        return;
+    }
+    const buttonIds = ['batchEnableProducts', 'batchDisableProducts'];
+    buttonIds.forEach(id => document.getElementById(id).disabled = true);
+    try {
+        const updates = {};
+        selectedProductIds.forEach(id => {
+            updates[`produtos/${id}/disponivel`] = disponivel;
+            updates[`produtos/${id}/atualizadoEm`] = Date.now();
+        });
+        await update(ref(db), updates);
+        const count = selectedProductIds.size;
+        writeAdminLog(disponivel ? 'produtos_disponibilizados_lote' : 'produtos_esgotados_lote', '', `${count} produtos`);
+        selectedProductIds.clear();
+        updateSelectedProductCount();
+        document.getElementById('selectAllVisibleProducts').checked = false;
+        notify(`${count} produto${count === 1 ? '' : 's'} atualizado${count === 1 ? '' : 's'}.`);
+    } catch (error) {
+        console.error('Erro ao atualizar produtos em lote:', error);
+        notify('Não foi possível aplicar a ação em lote.', true);
+    } finally {
+        buttonIds.forEach(id => document.getElementById(id).disabled = false);
+    }
+}
+
+document.getElementById('batchEnableProducts').addEventListener('click', () => runBatchProductAvailability(true));
+document.getElementById('batchDisableProducts').addEventListener('click', () => runBatchProductAvailability(false));
+document.getElementById('batchDeleteProducts').addEventListener('click', async () => {
+    if (!selectedProductIds.size) return;
+    if (!await confirmarAcao(
+        `Excluir ${selectedProductIds.size} produto(s) selecionado(s)? Esta ação não pode ser desfeita.`,
+        { titulo: 'Excluir produtos?', confirmar: 'Excluir selecionados' }
+    )) return;
+    if (!navigator.onLine) {
+        notify('Reconecte à internet antes de excluir produtos.', true);
+        return;
+    }
+    try {
+        const updates = {};
+        selectedProductIds.forEach(id => { updates[`produtos/${id}`] = null; });
+        await update(ref(db), updates);
+        const count = selectedProductIds.size;
+        writeAdminLog('produtos_excluidos_lote', '', `${count} produtos`);
+        selectedProductIds.clear();
+        updateSelectedProductCount();
+        document.getElementById('selectAllVisibleProducts').checked = false;
+        notify(`${count} produto${count === 1 ? '' : 's'} excluído${count === 1 ? '' : 's'}.`);
+    } catch (error) {
+        console.error('Erro ao excluir produtos em lote:', error);
+        notify('Não foi possível excluir os produtos selecionados.', true);
+    }
+});
+
+document.getElementById('selectAllVisibleProducts').addEventListener('change', event => {
+    document.querySelectorAll('[data-batch-product-id]').forEach(checkbox => {
+        checkbox.checked = event.target.checked;
+        const id = checkbox.dataset.batchProductId;
+        if (event.target.checked) selectedProductIds.add(id);
+        else selectedProductIds.delete(id);
+    });
+    updateSelectedProductCount();
+});
+updateSelectedProductCount();
+
+/**
+ * Executa a rotina da função normalizarBuscaProduto, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} value Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function normalizarBuscaProduto(value) {
     return String(value || '')
         .normalize('NFD')
@@ -674,6 +1229,14 @@ function normalizarBuscaProduto(value) {
         .toLocaleLowerCase('pt-BR');
 }
 
+/**
+ * Executa a rotina da função filtrarProdutos, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} records Dado utilizado pela função.
+ * @param {unknown} query Dado utilizado pela função.
+ * @param {unknown} selectedCategory Dado utilizado pela função.
+ * @param {unknown} availability Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function filtrarProdutos(records, query, selectedCategory, availability) {
     return records.filter(([, product]) => {
         const category = String(product.categoria || 'Outros').trim() || 'Outros';
@@ -696,6 +1259,14 @@ document.getElementById('clearAdminProductFilters').addEventListener('click', ()
     renderProducts();
 });
 
+/**
+ * Executa a rotina da função createEditorField, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} labelText Dado utilizado pela função.
+ * @param {unknown} value Dado utilizado pela função.
+ * @param {unknown} type Dado utilizado pela função.
+ * @param {unknown} fieldName Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function createEditorField(labelText, value, type, fieldName) {
     const wrapper = document.createElement('label');
     wrapper.className = 'admin-editor-field';
@@ -710,9 +1281,15 @@ function createEditorField(labelText, value, type, fieldName) {
     return { wrapper, input };
 }
 
+/**
+ * Executa a rotina da função createAdditionalEditor, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} additionals Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function createAdditionalEditor(additionals = []) {
     const fieldset = document.createElement('fieldset');
     fieldset.className = 'admin-additional-editor';
+    fieldset.dataset.productAdditionalGroup = 'true';
     const legend = document.createElement('legend');
     legend.textContent = 'Adicionais disponíveis';
     const list = document.createElement('div');
@@ -728,6 +1305,11 @@ function createAdditionalEditor(additionals = []) {
     return fieldset;
 }
 
+/**
+ * Executa a rotina da função createAdditionalRow, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} additional Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function createAdditionalRow(additional = {}) {
     const record = additional && typeof additional === 'object' ? additional : {};
     const row = document.createElement('div');
@@ -755,10 +1337,247 @@ function createAdditionalRow(additional = {}) {
     return row;
 }
 
+/**
+ * Executa a rotina da função createCrustOptionRow, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} nome Dado utilizado pela função.
+ * @param {unknown} extra Dado utilizado pela função.
+ * @param {unknown} ativo Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function createCrustOptionRow({ nome = '', extra = 3, ativo = false } = {}) {
+    const row = document.createElement('div');
+    row.className = 'row g-2 align-items-center admin-crust-option-row';
+
+    const toggleColumn = document.createElement('div');
+    toggleColumn.className = 'col-auto';
+    const toggleLabel = document.createElement('label');
+    toggleLabel.className = 'form-check mb-0';
+    const toggle = document.createElement('input');
+    toggle.className = 'form-check-input crust-check';
+    toggle.type = 'checkbox';
+    toggle.checked = ativo;
+    toggle.setAttribute('aria-label', `Disponibilizar ${nome || 'esta opção'}`);
+    toggleLabel.append(toggle);
+    toggleColumn.append(toggleLabel);
+
+    const nameColumn = document.createElement('div');
+    nameColumn.className = 'col';
+    const name = document.createElement('input');
+    name.className = 'form-control';
+    name.type = 'text';
+    name.maxLength = 60;
+    name.value = nome;
+    name.placeholder = 'Nome da opção (ex.: Chocolate)';
+    name.dataset.crustField = 'name';
+    name.setAttribute('aria-label', 'Nome da opção da pizza');
+    nameColumn.append(name);
+
+    const priceColumn = document.createElement('div');
+    priceColumn.className = 'col-12 col-md-3';
+    const price = document.createElement('input');
+    price.className = 'form-control crust-price';
+    price.type = 'number';
+    price.min = '0';
+    price.max = '50000';
+    price.step = '0.01';
+    price.value = String(extra);
+    price.disabled = !ativo;
+    price.setAttribute('aria-label', `Valor extra para ${nome || 'esta opção'}`);
+    priceColumn.append(price);
+
+    const removeColumn = document.createElement('div');
+    removeColumn.className = 'col-auto';
+    removeColumn.append(makeButton('Remover', 'btn btn-outline-danger btn-sm', 'remove-crust-option', ''));
+    row.append(toggleColumn, nameColumn, priceColumn, removeColumn);
+    return row;
+}
+
+/**
+ * Executa a rotina da função createProductChoiceOptionRow, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} option Dado utilizado pela função.
+ * @param {unknown} optionIndex Dado utilizado pela função.
+ * @param {unknown} productId Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function createProductChoiceOptionRow(option = {}, optionIndex = -1, productId) {
+    const row = document.createElement('div');
+    row.className = 'admin-additional-row admin-product-choice-row';
+    row.dataset.optionIndex = String(optionIndex);
+
+    const name = document.createElement('input');
+    name.className = 'form-control form-control-sm';
+    name.type = 'text';
+    name.maxLength = 60;
+    name.value = String(option.valor || '');
+    name.placeholder = 'Nome da opção';
+    name.dataset.choiceField = 'name';
+    name.setAttribute('aria-label', 'Nome da opção');
+
+    const extra = document.createElement('input');
+    extra.className = 'form-control form-control-sm';
+    extra.type = 'number';
+    extra.min = '0';
+    extra.max = '50000';
+    extra.step = '0.01';
+    extra.value = String(Number(option.extra) || 0);
+    extra.dataset.choiceField = 'extra';
+    extra.setAttribute('aria-label', `Valor extra para ${option.valor || 'esta opção'}`);
+
+    row.append(
+        name,
+        extra,
+        makeButton('Remover', 'btn btn-outline-danger btn-sm', 'remove-product-choice-option', productId)
+    );
+    return row;
+}
+
+/**
+ * Executa a rotina da função createProductChoiceGroupEditor, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} group Dado utilizado pela função.
+ * @param {unknown} groupIndex Dado utilizado pela função.
+ * @param {unknown} productId Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function createProductChoiceGroupEditor(group, groupIndex, productId) {
+    const fieldset = document.createElement('fieldset');
+    fieldset.className = 'admin-additional-editor';
+    fieldset.dataset.productChoiceGroup = 'true';
+    fieldset.dataset.groupIndex = String(groupIndex);
+    const legend = document.createElement('legend');
+    legend.textContent = 'Opções de escolha';
+    const label = createEditorField('Nome do grupo', group.rotulo || 'Borda recheada', 'text', 'choice-group-label');
+    label.input.maxLength = 60;
+    const list = document.createElement('div');
+    list.className = 'admin-additional-list';
+    (group.opcoes || []).forEach((option, optionIndex) => {
+        list.append(createProductChoiceOptionRow(option, optionIndex, productId));
+    });
+    const actions = document.createElement('div');
+    actions.className = 'd-flex flex-wrap gap-2';
+    actions.append(
+        makeButton('Adicionar opção', 'btn btn-outline-secondary btn-sm', 'add-product-choice-option', productId),
+        makeButton('Remover grupo', 'btn btn-outline-danger btn-sm', 'remove-product-choice-group', productId)
+    );
+    fieldset.append(legend, label.wrapper, list, actions);
+    return fieldset;
+}
+
+/**
+ * Executa a rotina da função handleProductChoiceEditorClick, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} event Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function handleProductChoiceEditorClick(event) {
+    const button = event.target.closest([
+        'button[data-action="add-product-choice-group"]',
+        'button[data-action="add-product-choice-option"]',
+        'button[data-action="remove-product-choice-option"]',
+        'button[data-action="remove-product-choice-group"]'
+    ].join(','));
+    if (!button) return;
+    const editor = button.closest('.admin-product-editor');
+    if (!editor) return;
+    if (button.dataset.action === 'add-product-choice-group') {
+        if (editor.querySelector('[data-product-choice-group]')) return;
+        const group = createProductChoiceGroupEditor({ rotulo: 'Borda recheada', opcoes: [] }, -1, button.dataset.id);
+        const row = createProductChoiceOptionRow({}, -1, button.dataset.id);
+        group.querySelector('.admin-additional-list').append(row);
+        editor.insertBefore(group, button);
+        button.hidden = true;
+        row.querySelector('[data-choice-field="name"]').focus();
+    } else if (button.dataset.action === 'add-product-choice-option') {
+        const list = button.closest('[data-product-choice-group]').querySelector('.admin-additional-list');
+        const row = createProductChoiceOptionRow({}, -1, button.dataset.id);
+        list.append(row);
+        row.querySelector('[data-choice-field="name"]').focus();
+    } else if (button.dataset.action === 'remove-product-choice-option') {
+        button.closest('.admin-product-choice-row').remove();
+    } else if (button.dataset.action === 'remove-product-choice-group') {
+        const group = button.closest('[data-product-choice-group]');
+        if (Number(group.dataset.groupIndex) >= 0) editor.dataset.choiceGroupRemoved = 'true';
+        group.remove();
+        const addButton = editor.querySelector('button[data-action="add-product-choice-group"]');
+        if (addButton) addButton.hidden = false;
+    }
+}
+
+/**
+ * Executa a rotina da função resetCrustOptions, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function resetCrustOptions() {
+    document.getElementById('productPizzaChoiceLabel').value = 'Borda recheada';
+    document.getElementById('newProductCrustOptions').replaceChildren(
+        createCrustOptionRow({ nome: 'Catupiry' }),
+        createCrustOptionRow({ nome: 'Cheddar' })
+    );
+}
+
+/**
+ * Executa a rotina da função collectCrustOptions, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} editor Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function collectCrustOptions(editor) {
+    const label = document.getElementById('productPizzaChoiceLabel').value.trim();
+    const options = [];
+    const names = new Set();
+    editor.querySelectorAll('.admin-crust-option-row').forEach(row => {
+        if (!row.querySelector('.crust-check').checked) return;
+        const name = row.querySelector('[data-crust-field="name"]').value.trim();
+        const priceInput = row.querySelector('.crust-price');
+        const extra = Number(priceInput.value);
+        if (!name || name.length > 60 || !Number.isFinite(extra) || extra < 0 || extra > 50000) {
+            throw new Error('Preencha nome e preço extra válido para cada opção selecionada.');
+        }
+        const normalizedName = name.toLocaleLowerCase('pt-BR');
+        if (names.has(normalizedName)) throw new Error(`A opção "${name}" está repetida.`);
+        if (/^borda\b/i.test(label) && normalizedName === 'sem borda') {
+            throw new Error('“Sem borda” já é incluída automaticamente nas opções de borda.');
+        }
+        names.add(normalizedName);
+        const roundedExtra = Math.round(extra * 100) / 100;
+        const extraLabel = roundedExtra > 0
+            ? ` + R$ ${roundedExtra.toFixed(2).replace('.', ',')}`
+            : '';
+        options.push({
+            valor: name,
+            rotulo: `${name}${extraLabel}`,
+            extra: roundedExtra
+        });
+    });
+    if (options.length && (!label || label.length > 60)) {
+        throw new Error('Informe um nome válido para o grupo de opções da pizza.');
+    }
+    return { label, options };
+}
+
+/**
+ * Executa a rotina da função handleCrustOptionEditorClick, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} event Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
+function handleCrustOptionEditorClick(event) {
+    const button = event.target.closest('button[data-action="add-crust-option"], button[data-action="remove-crust-option"]');
+    if (!button) return;
+    if (button.dataset.action === 'add-crust-option') {
+        const row = createCrustOptionRow({ ativo: true, extra: 0 });
+        document.getElementById('newProductCrustOptions').append(row);
+        row.querySelector('[data-crust-field="name"]').focus();
+    } else {
+        button.closest('.admin-crust-option-row').remove();
+    }
+}
+
+/**
+ * Executa a rotina da função collectAdditionals, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} editor Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function collectAdditionals(editor) {
     const additionals = [];
     const names = new Set();
-    editor.querySelectorAll('.admin-additional-row').forEach(row => {
+    editor.querySelectorAll('[data-product-additional-group] .admin-additional-row').forEach(row => {
         const name = row.querySelector('[data-additional-field="name"]').value.trim();
         const price = Number(row.querySelector('[data-additional-field="price"]').value);
         if (!name && !row.querySelector('[data-additional-field="price"]').value) return;
@@ -773,6 +1592,11 @@ function collectAdditionals(editor) {
     return additionals;
 }
 
+/**
+ * Executa a rotina da função handleAdditionalEditorClick, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} event Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function handleAdditionalEditorClick(event) {
     const button = event.target.closest('button[data-action="add-additional"], button[data-action="remove-additional"]');
     if (!button) return;
@@ -788,6 +1612,12 @@ function handleAdditionalEditorClick(event) {
 
 document.getElementById('newProductAdditionalEditor').addEventListener('click', handleAdditionalEditorClick);
 
+/**
+ * Executa a rotina da função addSectionIfMissing, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} name Dado utilizado pela função.
+ * @param {unknown} updates Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function addSectionIfMissing(name, updates) {
     const normalized = name.trim().toLocaleLowerCase('pt-BR');
     const existing = asEntries(sections).find(([, section]) =>
@@ -805,7 +1635,26 @@ function addSectionIfMissing(name, updates) {
         atualizadoEm: Date.now()
     };
 }
+// Habilita o input de preço apenas quando o tamanho estiver marcado
+document.getElementById('productSizesBox')?.addEventListener('change', event => {
+    const check = event.target.closest('.size-check');
+    if (!check) return;
+    const priceInput = check.closest('.input-group')?.querySelector('.size-price');
+    if (!priceInput) return;
 
+    priceInput.disabled = !check.checked;
+    if (check.checked) {
+        priceInput.focus();
+    } else {
+        priceInput.value = '';
+    }
+});
+
+/**
+ * Executa a rotina da função canonicalSectionName, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} name Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function canonicalSectionName(name) {
     const trimmed = name.trim();
     const existing = asEntries(sections).find(([, section]) =>
@@ -814,6 +1663,10 @@ function canonicalSectionName(name) {
     return existing ? String(existing[1].nome).trim() : trimmed;
 }
 
+/**
+ * Executa a rotina da função refreshCategoryOptions, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function refreshCategoryOptions() {
     const datalist = document.getElementById('productCategories');
     datalist.replaceChildren();
@@ -828,6 +1681,10 @@ function refreshCategoryOptions() {
     });
 }
 
+/**
+ * Executa a rotina da função renderSections, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function renderSections() {
     const container = document.getElementById('sectionsList');
     container.replaceChildren();
@@ -877,14 +1734,19 @@ document.getElementById('productsByCategory').addEventListener('click', async ev
         const description = editor?.querySelector('[data-field="description"]')?.value.trim() || '';
         const category = canonicalSectionName(editor?.querySelector('[data-field="category"]')?.value || '');
         const imageUrl = editor?.querySelector('[data-field="image"]')?.value.trim() || fallbackImage;
-        const validImage = /^https?:\/\/\S+$/i.test(imageUrl) || (imageUrl.startsWith('/') && !imageUrl.startsWith('//'));
-        const options = Array.isArray(product.opcoes) ? product.opcoes.map(group => ({
+        const halfAndHalf = editor?.querySelector('[data-field="half-and-half"]');
+        const validImage = !imageUrl || /^https?:\/\/\S+$/i.test(imageUrl) || (imageUrl.startsWith('/') && !imageUrl.startsWith('//'));
+        let options = Array.isArray(product.opcoes) ? product.opcoes.map(group => ({
             ...group,
             opcoes: (group.opcoes || []).map(option => ({ ...option }))
         })) : [];
         const priceFields = Array.from(editor.querySelectorAll('[data-field="option-price"]'));
+        const choiceGroupEditor = editor.querySelector('[data-product-choice-group]');
+        const choiceGroupRemoved = editor.dataset.choiceGroupRemoved === 'true';
         let price = Number(editor.querySelector('[data-field="price"]')?.value || product.preco);
         let invalidOptionPrice = false;
+        let invalidChoiceGroup = false;
+        let choiceGroupChanged = choiceGroupRemoved;
         if (priceFields.length) {
             priceFields.forEach(input => {
                 const value = Number(input.value);
@@ -895,8 +1757,74 @@ document.getElementById('productsByCategory').addEventListener('click', async ev
                     return;
                 }
                 option.preco = Math.round(value * 100) / 100;
+                if (group.classe === 'pizza-size') {
+                    option.rotulo = `${option.valor} — R$ ${option.preco.toFixed(2).replace('.', ',')}`;
+                }
             });
             price = Math.min(...priceFields.map(input => Number(input.value)));
+        }
+        if (choiceGroupEditor) {
+            const groupIndex = Number(choiceGroupEditor.dataset.groupIndex);
+            const originalGroup = groupIndex >= 0 ? options[groupIndex] : null;
+            const groupLabel = choiceGroupEditor.querySelector('[data-field="choice-group-label"]')?.value.trim() || '';
+            const rows = Array.from(choiceGroupEditor.querySelectorAll('.admin-product-choice-row'));
+            const choiceNames = new Set();
+            const choices = rows.map(row => {
+                const name = row.querySelector('[data-choice-field="name"]')?.value.trim() || '';
+                const extra = Number(row.querySelector('[data-choice-field="extra"]')?.value);
+                const normalizedName = normalizarBuscaProduto(name);
+                if (!name || name.length > 60 || choiceNames.has(normalizedName) ||
+                    !Number.isFinite(extra) || extra < 0 || extra > 50000) {
+                    invalidChoiceGroup = true;
+                    return null;
+                }
+                choiceNames.add(normalizedName);
+                const roundedExtra = Math.round(extra * 100) / 100;
+                const isNoCrust = /^borda\b/i.test(groupLabel) && normalizedName === 'sem borda';
+                const extraLabel = roundedExtra > 0
+                    ? ` + R$ ${roundedExtra.toFixed(2).replace('.', ',')}`
+                    : '';
+                const optionIndex = Number(row.dataset.optionIndex);
+                const oldOption = optionIndex >= 0 ? originalGroup?.opcoes?.[optionIndex] || {} : {};
+                return {
+                    ...oldOption,
+                    valor: name,
+                    rotulo: isNoCrust ? name : `${name}${extraLabel}`,
+                    extra: roundedExtra,
+                    ...(normalizedName === 'sem borda' ? { selecionada: isNoCrust } : {})
+                };
+            }).filter(Boolean);
+
+            if (/^borda\b/i.test(groupLabel) &&
+                !choices.some(option => normalizarBuscaProduto(option.valor) === 'sem borda')) {
+                choices.unshift({ valor: 'Sem borda', rotulo: 'Sem borda', extra: 0, selecionada: true });
+            }
+            if (choices.length && (!groupLabel || groupLabel.length > 60)) invalidChoiceGroup = true;
+            if (!invalidOptionPrice && !invalidChoiceGroup) {
+                if (choiceGroupRemoved && groupIndex < 0) {
+                    options = options.filter(group => group.classe !== 'pizza-crust');
+                }
+                if (choices.length) {
+                    const group = {
+                        ...(originalGroup || {}),
+                        rotulo: groupLabel,
+                        classe: 'pizza-crust',
+                        obrigatorio: true,
+                        opcoes: choices
+                    };
+                    if (groupIndex >= 0 && options[groupIndex]) options[groupIndex] = group;
+                    else options.push(group);
+                } else if (groupIndex >= 0) {
+                    options.splice(groupIndex, 1);
+                }
+            }
+            choiceGroupChanged = true;
+        } else if (choiceGroupRemoved) {
+            options = options.filter(group => group.classe !== 'pizza-crust');
+        }
+        if (invalidChoiceGroup) {
+            notify('Confira o nome do grupo, os nomes das opções e seus valores extras.', true);
+            return;
         }
         if (invalidOptionPrice || !name || name.length > 100 || !category || category.length > 60 ||
             !Number.isFinite(price) || price <= 0 || price > 50000 || !validImage) {
@@ -911,14 +1839,20 @@ document.getElementById('productsByCategory').addEventListener('click', async ev
                 [`produtos/${id}/descricao`]: description,
                 [`produtos/${id}/categoria`]: category,
                 [`produtos/${id}/preco`]: Math.round(price * 100) / 100,
-                [`produtos/${id}/imagemUrl`]: imageUrl,
+                [`produtos/${id}/imagemUrl`]: imageUrl || null,
                 [`produtos/${id}/adicionais`]: additionals.length ? additionals : {},
                 [`produtos/${id}/adicionaisDefinidos`]: true,
+                [`produtos/${id}/observacao`]: editor.querySelector('[data-field="observation"]')?.checked === true,
+                [`produtos/${id}/observacaoPlaceholder`]: editor.querySelector('[data-field="observation"]')?.checked
+                    ? editor.querySelector('[data-field="observation-placeholder"]')?.value.trim() || 'Ex.: sem cebola, adicionar milho'
+                    : null,
                 [`produtos/${id}/atualizadoEm`]: Date.now()
             };
-            if (priceFields.length) updates[`produtos/${id}/opcoes`] = options;
+            if (halfAndHalf) updates[`produtos/${id}/permiteMeioAMeio`] = halfAndHalf.checked;
+            if (priceFields.length || choiceGroupChanged) updates[`produtos/${id}/opcoes`] = options.length ? options : null;
             addSectionIfMissing(category, updates);
             await update(ref(db), updates);
+            writeAdminLog('produto_atualizado', id, name);
             notify('Produto atualizado e publicado no cardápio.');
         } catch (error) {
             console.error('Erro ao salvar produto:', error);
@@ -929,11 +1863,15 @@ document.getElementById('productsByCategory').addEventListener('click', async ev
     } else if (action === 'toggle-product') {
         try {
             await update(ref(db, `produtos/${id}`), { disponivel: product.disponivel === false, atualizadoEm: Date.now() });
+            writeAdminLog(product.disponivel === false ? 'produto_ativado' : 'produto_esgotado', id, product.nome);
             notify('Disponibilidade atualizada.');
         } catch (error) {
             console.error('Erro ao alterar disponibilidade:', error);
             notify('Não foi possível alterar a disponibilidade.', true);
         }
+    } else if (action === 'cancel-product-edit') {
+        renderProducts();
+        notify('Edição cancelada. Alterações não salvas foram descartadas.');
     } else if (action === 'delete-product') {
         if (!await confirmarAcao(
             `Excluir "${product.nome}"? Esta ação não pode ser desfeita.`,
@@ -941,6 +1879,7 @@ document.getElementById('productsByCategory').addEventListener('click', async ev
         )) return;
         try {
             await remove(ref(db, `produtos/${id}`));
+            writeAdminLog('produto_excluido', id, product.nome);
         } catch (error) {
             console.error('Erro ao excluir produto:', error);
             notify('Não foi possível excluir o produto.', true);
@@ -951,6 +1890,7 @@ document.getElementById('productsByCategory').addEventListener('click', async ev
 });
 
 document.getElementById('productsByCategory').addEventListener('click', handleAdditionalEditorClick);
+document.getElementById('productsByCategory').addEventListener('click', handleProductChoiceEditorClick);
 
 document.getElementById('sectionsList').addEventListener('click', async event => {
     const button = event.target.closest('button[data-action]');
@@ -996,102 +1936,10 @@ document.getElementById('sectionsList').addEventListener('click', async event =>
     }
 });
 
-async function loadMenuCatalog() {
-    if (catalogMigrated) {
-        menuCatalog = [];
-        refreshCatalogOptions();
-        return;
-    }
-    const response = await fetch('/index.html', { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Falha ao carregar o cardápio: HTTP ${response.status}`);
-    const documentMenu = new DOMParser().parseFromString(await response.text(), 'text/html');
-    const catalog = [];
-    const productsToImport = [];
-
-    documentMenu.querySelectorAll('.menu-category').forEach((category, categoryIndex) => {
-        const categoryName = category.querySelector('.menu-category-title')?.textContent.trim() || 'Cardápio';
-        category.querySelectorAll('.carousel-item').forEach((card, productIndex) => {
-            const name = card.querySelector('h3:not(.menu-category-title)')?.textContent.trim();
-            if (!name) return;
-            const description = card.querySelector('p:not(.price)')?.textContent.trim() || '';
-            const imagePath = card.querySelector('img')?.getAttribute('src') || fallbackImage;
-            const image = /^https?:\/\//i.test(imagePath) || imagePath.startsWith('/')
-                ? imagePath
-                : `/${imagePath}`;
-            const optionGroups = Array.from(card.querySelectorAll('.product-options select')).map(select => {
-                const selectorClass = ['pizza-crust', 'pizza-size'].find(className => select.classList.contains(className)) ||
-                    (select.classList.contains('esfirra-size') ? 'esfirra-size' :
-                        select.classList.contains('esfirra-doce-size') ? 'esfirra-doce-size' :
-                            select.classList.contains('batata-frita-size') ? 'batata-frita-size' :
-                                select.classList.contains('hamburguer-size') ? 'hamburguer-size' : 'product-size');
-                const label = select.closest('.mb-2')?.querySelector('label')?.textContent.trim() ||
-                    select.getAttribute('aria-label') || 'Opção';
-                return {
-                    rotulo: label.replace(/:$/, ''),
-                    classe: selectorClass,
-                    obrigatorio: Boolean(select.querySelector('option:disabled[value=""]')),
-                    opcoes: Array.from(select.options).map(option => {
-                        const price = Number(option.dataset.price);
-                        const extra = Number(option.dataset.extra);
-                        return {
-                            valor: option.value,
-                            rotulo: option.textContent.trim(),
-                            desabilitada: option.disabled,
-                            selecionada: option.selected,
-                            ...(option.hasAttribute('data-price') && Number.isFinite(price) ? { preco: price } : {}),
-                            ...(option.hasAttribute('data-extra') && Number.isFinite(extra) ? { extra } : {})
-                        };
-                    })
-                };
-            });
-            const variants = optionGroups.flatMap(group =>
-                group.opcoes.filter(option => Number.isFinite(option.preco) && option.preco > 0).map(option => ({
-                    name: `${name} (${option.valor})`,
-                    price: option.preco
-                }))
-            );
-            const buttonPrice = Number(card.querySelector('.select-order, .add-to-cart')?.dataset.price);
-            if (!variants.length) {
-                if (Number.isFinite(buttonPrice) && buttonPrice > 0) variants.push({ name, price: buttonPrice });
-            }
-            if (!variants.length) return;
-            const lowestPrice = Math.min(...variants.map(variant => variant.price));
-            const noteInput = card.querySelector('.pizza-note, .product-note');
-            const product = {
-                nome: name,
-                descricao: description,
-                categoria: categoryName,
-                preco: lowestPrice,
-                imagemUrl: image,
-                disponivel: true,
-                ...(optionGroups.length || noteInput ? {
-                    opcoes: optionGroups,
-                    observacao: Boolean(noteInput)
-                } : {}),
-                ...(card.dataset.popular === 'true' ? { popular: true } : {})
-            };
-            productsToImport.push(product);
-            variants.forEach((variant, variantIndex) => {
-                if (!Number.isFinite(variant.price) || variant.price <= 0) return;
-                catalog.push({
-                    id: `site:${categoryIndex}:${productIndex}:${variantIndex}`,
-                    nome: variant.name,
-                    nomeBase: name,
-                    descricao: description,
-                    categoria: categoryName,
-                    preco: variant.price,
-                    imagemUrl: image,
-                    disponivel: true
-                });
-            });
-        });
-    });
-
-    legacyProducts = productsToImport;
-    menuCatalog = catalog;
-    refreshCatalogOptions();
-}
-
+/**
+ * Executa a rotina da função getAvailableCatalog, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function getAvailableCatalog() {
     const firebaseProducts = asEntries(products)
         .filter(([, product]) => product.disponivel !== false)
@@ -1106,9 +1954,13 @@ function getAvailableCatalog() {
             disponivel: true
         }))
         .filter(product => Number.isFinite(product.preco) && product.preco > 0);
-    return [...menuCatalog, ...firebaseProducts];
+    return firebaseProducts;
 }
 
+/**
+ * Executa a rotina da função refreshCatalogOptions, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function refreshCatalogOptions() {
     const catalog = getAvailableCatalog();
     const comboList = document.getElementById('comboProducts');
@@ -1161,6 +2013,11 @@ function refreshCatalogOptions() {
     filterCatalogOptions(offerSelect, document.getElementById('offerProductSearch').value);
 }
 
+/**
+ * Executa a rotina da função filterComboProducts, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} query Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function filterComboProducts(query) {
     const normalizedQuery = query.trim().toLocaleLowerCase('pt-BR');
     document.querySelectorAll('#comboProducts .combo-product-option').forEach(label => {
@@ -1169,6 +2026,12 @@ function filterComboProducts(query) {
     });
 }
 
+/**
+ * Executa a rotina da função filterCatalogOptions, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} select Dado utilizado pela função.
+ * @param {unknown} query Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function filterCatalogOptions(select, query) {
     const normalizedQuery = query.trim().toLocaleLowerCase('pt-BR');
     Array.from(select.options).forEach(option => {
@@ -1233,6 +2096,10 @@ document.getElementById('offerForm').addEventListener('submit', async event => {
     }
 });
 
+/**
+ * Executa a rotina da função renderOffers, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function renderOffers() {
     const container = document.getElementById('offersList');
     container.replaceChildren();
@@ -1347,7 +2214,7 @@ document.getElementById('comboForm').addEventListener('submit', async event => {
                 nome: name,
                 descricao: form.elements.description.value.trim(),
                 preco: Math.round(price * 100) / 100,
-                imagemUrl: imageInput || fallbackImage,
+                imagemUrl: imageInput || fallbackComboImage,
                 componentes: components,
                 disponivel: true,
                 atualizadoEm: Date.now()
@@ -1374,6 +2241,10 @@ document.getElementById('comboProducts').addEventListener('change', event => {
     if (suggestedPrice > 0) document.getElementById('comboPrice').value = suggestedPrice.toFixed(2);
 });
 
+/**
+ * Executa a rotina da função renderCombos, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function renderCombos() {
     const container = document.getElementById('combosList');
     container.replaceChildren();
@@ -1390,7 +2261,7 @@ function renderCombos() {
         name.textContent = combo.nome || 'Combo sem nome';
         const composition = document.createElement('p');
         composition.textContent = (combo.componentes || []).map(item => item.nome).join(' + ');
-        const imageField = createEditorField('Imagem do combo (URL)', combo.imagemUrl || fallbackImage, 'text', 'combo-image');
+        const imageField = createEditorField('Imagem do combo (URL)', combo.imagemUrl || fallbackComboImage, 'text', 'combo-image');
         imageField.input.maxLength = 1000;
         const imageUpload = document.createElement('input');
         imageUpload.className = 'form-control form-control-sm mt-2';
@@ -1399,8 +2270,11 @@ function renderCombos() {
         imageUpload.setAttribute('aria-label', `Enviar imagem para ${combo.nome || 'combo'}`);
         const imageUploadStatus = document.createElement('small');
         imageUploadStatus.className = 'image-upload-status';
-        imageField.wrapper.append(imageUpload, imageUploadStatus);
-        connectCloudinaryUploader(imageUpload, imageField.input, imageUploadStatus);
+        const imageHelp = document.createElement('small');
+        imageHelp.className = 'form-text';
+        imageHelp.textContent = 'JPG, PNG ou WebP, até 5 MB. Ajustada dentro de 500 x 273 px, sem corte nem deformação.';
+        imageField.wrapper.append(imageUpload, imageHelp, imageUploadStatus);
+        connectCloudinaryUploader(imageUpload, imageField.input, imageUploadStatus, null, { contain: true });
         const price = document.createElement('input');
         price.className = 'form-control admin-price mt-2';
         price.type = 'number';
@@ -1506,6 +2380,10 @@ document.getElementById('couponForm').addEventListener('submit', async event => 
     }
 });
 
+/**
+ * Executa a rotina da função renderCoupons, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function renderCoupons() {
     const container = document.getElementById('couponsList');
     container.replaceChildren();
@@ -1579,6 +2457,12 @@ document.getElementById('storeHoursForm')?.addEventListener('submit', async even
         if (!abertura || !fechamento || !textoExibicao) {
             throw new Error('Preencha os horários de abertura, fechamento e o texto de exibição.');
         }
+        if (!diasAbertos.length) {
+            throw new Error('Selecione pelo menos um dia de funcionamento.');
+        }
+        if (fechamento <= abertura) {
+            throw new Error('O horário de fechamento deve ser posterior ao horário de abertura.');
+        }
 
         await update(ref(db, 'configuracoes/funcionamento'), {
             diasAbertos,
@@ -1592,6 +2476,102 @@ document.getElementById('storeHoursForm')?.addEventListener('submit', async even
     } catch (error) {
         console.error('Erro ao salvar horário:', error);
         notify(error.message || 'Não foi possível salvar o horário.', true);
+    } finally {
+        button.disabled = false;
+    }
+});
+
+onValue(ref(db, 'configuracoes/perfil'), snapshot => {
+    const data = snapshot.val() || {};
+    const nameInput = document.getElementById('storeNameInput');
+    const descriptionInput = document.getElementById('storeDescriptionInput');
+    const logoInput = document.getElementById('storeLogoUrl');
+    const bannerInput = document.getElementById('storeBannerUrl');
+    const logoPreview = document.getElementById('storeLogoPreview');
+    const bannerPreview = document.getElementById('storeBannerPreview');
+    if (nameInput) {
+        nameInput.value = data.storeName || '';
+    }
+    if (descriptionInput) {
+        descriptionInput.value = data.storeDescription || '';
+    }
+    if (logoInput) {
+        logoInput.value = data.logoUrl || '';
+    }
+    if (bannerInput) {
+        bannerInput.value = data.bannerUrl || '';
+    }
+    if (logoPreview) {
+        if (data.logoUrl) {
+            logoPreview.src = data.logoUrl;
+            logoPreview.hidden = false;
+        } else {
+            logoPreview.hidden = true;
+        }
+    }
+    if (bannerPreview) {
+        if (data.bannerUrl) {
+            bannerPreview.src = data.bannerUrl;
+            bannerPreview.hidden = false;
+        } else {
+            bannerPreview.hidden = true;
+        }
+    }
+}, error => {
+    console.error('Erro ao carregar perfil da loja:', error);
+});
+
+document.getElementById('removeStoreLogoButton')?.addEventListener('click', () => {
+    const logoInput = document.getElementById('storeLogoUrl');
+    const logoPreview = document.getElementById('storeLogoPreview');
+    const logoStatus = document.getElementById('storeLogoUploadStatus');
+    if (logoInput) logoInput.value = '';
+    if (logoPreview) {
+        logoPreview.src = '';
+        logoPreview.hidden = true;
+    }
+    if (logoStatus) {
+        logoStatus.textContent = 'Logo removida. Clique em "Salvar perfil" para aplicar.';
+        logoStatus.classList.remove('is-error');
+    }
+});
+
+document.getElementById('removeStoreBannerButton')?.addEventListener('click', () => {
+    const bannerInput = document.getElementById('storeBannerUrl');
+    const bannerPreview = document.getElementById('storeBannerPreview');
+    const bannerStatus = document.getElementById('storeBannerUploadStatus');
+    if (bannerInput) bannerInput.value = '';
+    if (bannerPreview) {
+        bannerPreview.src = '';
+        bannerPreview.hidden = true;
+    }
+    if (bannerStatus) {
+        bannerStatus.textContent = 'Banner removido. Clique em "Salvar perfil" para aplicar.';
+        bannerStatus.classList.remove('is-error');
+    }
+});
+
+document.getElementById('storeProfileForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    const storeName = document.getElementById('storeNameInput')?.value.trim() || '';
+    const storeDescription = document.getElementById('storeDescriptionInput')?.value.trim() || '';
+    const logoUrl = document.getElementById('storeLogoUrl')?.value.trim() || '';
+    const bannerUrl = document.getElementById('storeBannerUrl')?.value.trim() || '';
+    try {
+        await update(ref(db, 'configuracoes/perfil'), {
+            storeName,
+            storeDescription,
+            logoUrl,
+            bannerUrl,
+            atualizadoEm: Date.now()
+        });
+        notify('Perfil da loja atualizado com sucesso.');
+    } catch (error) {
+        console.error('Erro ao salvar perfil da loja:', error);
+        notify(error.message || 'Não foi possível salvar o perfil da loja.', true);
     } finally {
         button.disabled = false;
     }

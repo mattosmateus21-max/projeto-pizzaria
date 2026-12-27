@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Traçar Áreas de Entrega - Garanhuns</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { margin: 0; font-family: sans-serif; display: flex; height: 100vh; }
+    #map { flex: 1; }
+    #painel { width: 340px; padding: 12px; background: #1e1e1e; color: #fff; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+    textarea { flex: 1; min-height: 150px; background: #111; color: #0f0; font-family: monospace; font-size: 12px; padding: 8px; }
+    button { padding: 8px; cursor: pointer; font-weight: bold; }
+    .controles { background: #2b2b2b; padding: 8px; border-radius: 6px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+    .controles input { width: 100%; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="painel">
+    <strong>Clique no mapa para marcar o caminho</strong>
+    <label style="font-size:12px;">Opacidade da imagem:
+      <input type="range" id="opacidade" min="0" max="1" step="0.05" value="0.55" style="width:100%">
+    </label>
+
+    <div class="controles">
+      <label>Mover Vertical (Norte/Sul):</label>
+      <input type="range" id="offsetLat" min="-0.05" max="0.05" step="0.0002" value="0">
+
+      <label>Mover Horizontal (Leste/Oeste):</label>
+      <input type="range" id="offsetLng" min="-0.05" max="0.05" step="0.0002" value="0">
+
+      <label>Esticar Altura:</label>
+      <input type="range" id="scaleLat" min="0.5" max="1.8" step="0.005" value="1">
+
+      <label>Esticar Largura:</label>
+      <input type="range" id="scaleLng" min="0.5" max="1.8" step="0.005" value="1">
+    </div>
+
+    <div style="display:flex; gap:6px;">
+      <button onclick="desfazer()" style="flex:1">Desfazer último</button>
+      <button onclick="limpar()" style="flex:1">Limpar tudo</button>
+    </div>
+
+    <textarea id="saida" readonly placeholder="As coordenadas aparecerão aqui..."></textarea>
+    <button onclick="copiar()">Copiar Coordenadas</button>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map').setView([-8.8907, -36.4966], 13);
+
+    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: '&copy; Esri'
+    });
+
+    L.control.layers({ "Ruas (OSM)": osm, "Satélite": satelite }).addTo(map);
+
+    // Limites base da imagem sobre Garanhuns
+    const baseSul = -8.938;
+    const baseNorte = -8.848;
+    const baseOeste = -36.565;
+    const baseLeste = -36.385;
+
+    const centroLat = (baseSul + baseNorte) / 2;
+    const centroLng = (baseOeste + baseLeste) / 2;
+    const meiaAlt = (baseNorte - baseSul) / 2;
+    const meiaLarg = (baseLeste - baseOeste) / 2;
+
+    const overlay = L.imageOverlay('mapa falcão.jpeg', [
+      [baseSul, baseOeste],
+      [baseNorte, baseLeste]
+    ], { opacity: 0.55 }).addTo(map);
+
+    // Controle de opacidade
+    document.getElementById('opacidade').addEventListener('input', (e) => {
+      overlay.setOpacity(Number(e.target.value));
+    });
+
+    // Controle de posição e escala da imagem (agora conectado!)
+    /**
+     * Executa a rotina da função atualizarBoundsImagem, responsável pela parte correspondente ao fluxo da aplicação.
+     * @returns {unknown} Resultado produzido pela execução da rotina.
+     */
+    function atualizarBoundsImagem() {
+      const dLat = Number(document.getElementById('offsetLat').value);
+      const dLng = Number(document.getElementById('offsetLng').value);
+      const sLat = Number(document.getElementById('scaleLat').value);
+      const sLng = Number(document.getElementById('scaleLng').value);
+
+      overlay.setBounds([
+        [centroLat + dLat - meiaAlt * sLat, centroLng + dLng - meiaLarg * sLng],
+        [centroLat + dLat + meiaAlt * sLat, centroLng + dLng + meiaLarg * sLng]
+      ]);
+    }
+
+    ['offsetLat', 'offsetLng', 'scaleLat', 'scaleLng'].forEach(id => {
+      document.getElementById(id).addEventListener('input', atualizarBoundsImagem);
+    });
+
+    // Desenho em formato de CAMINHO (polyline) + marcadores dos pontos
+    let pontos = [];
+    const caminho = L.polyline([], { color: '#ff007f', weight: 3 }).addTo(map);
+    const camadaPontos = L.layerGroup().addTo(map);
+
+    /**
+     * Executa a rotina da função atualizar, responsável pela parte correspondente ao fluxo da aplicação.
+     * @returns {unknown} Resultado produzido pela execução da rotina.
+     */
+    function atualizar() {
+      caminho.setLatLngs(pontos);
+      camadaPontos.clearLayers();
+      pontos.forEach((p, idx) => {
+        L.circleMarker(p, {
+          radius: idx === 0 ? 6 : 4,
+          color: idx === 0 ? '#00ff00' : '#ff007f',
+          fillOpacity: 1
+        }).addTo(camadaPontos);
+      });
+      document.getElementById('saida').value = JSON.stringify(pontos, null, 2);
+    }
+
+    map.on('click', (e) => {
+      pontos.push([Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))]);
+      atualizar();
+    });
+
+    /**
+     * Executa a rotina da função desfazer, responsável pela parte correspondente ao fluxo da aplicação.
+     * @returns {unknown} Resultado produzido pela execução da rotina.
+     */
+    function desfazer() { pontos.pop(); atualizar(); }
+    /**
+     * Executa a rotina da função limpar, responsável pela parte correspondente ao fluxo da aplicação.
+     * @returns {unknown} Resultado produzido pela execução da rotina.
+     */
+    function limpar() { pontos = []; atualizar(); }
+    /**
+     * Executa a rotina da função copiar, responsável pela parte correspondente ao fluxo da aplicação.
+     * @returns {unknown} Resultado produzido pela execução da rotina.
+     */
+    function copiar() {
+      navigator.clipboard.writeText(document.getElementById('saida').value);
+      alert('Coordenadas copiadas!');
+    }
+  </script>
+</body>
+</html>

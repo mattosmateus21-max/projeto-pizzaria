@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <base href="/">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Acesse seus dados e acompanhe seus pedidos da Matos'Soft.">
+    <title>Minha Conta | Matos'Soft</title>
+    <link rel="stylesheet" href="/css/account.css">
+    <link rel="stylesheet" href="/css/mobile-navigation.css">
+    <link rel="shortcut icon" href="/imagens/favicon.ico" type="image/x-icon">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="/imagens/icon-192.png">
+    <meta name="theme-color" id="theme-color-meta" content=" #1e4a57">
+</head>
+<body class="account-page">
+    <header class="account-header">
+        <div class="account-header-inner">
+            <a class="account-brand" href="/index.html" aria-label="Matos'Soft, voltar ao cardápio">
+                <img src="#" alt="Matos'Soft">
+                <span>Matos'Soft</span>
+            </a>
+            <h1>Minha Conta</h1>
+        </div>
+    </header>
+
+    <main class="account-main">
+        <p id="accountLoading" class="account-loading" role="status" aria-live="polite">
+            <span class="account-spinner" aria-hidden="true"></span>
+            Carregando sua conta...
+        </p>
+
+        <section id="accountGuest" class="account-panel account-guest" aria-labelledby="accountGuestTitle" hidden>
+            <div class="account-guest-icon" aria-hidden="true">👤</div>
+            <h2 id="accountGuestTitle">Bem-vindo à sua conta</h2>
+            <p>Entre para consultar seus dados e acompanhar os pedidos feitos com esta conta.</p>
+            <div class="account-actions">
+                <a class="account-button" href="/login.html">Entrar</a>
+                <a class="account-button account-button-secondary" href="/login.html?mode=register">Criar conta</a>
+            </div>
+        </section>
+
+        <section id="accountDashboard" class="account-dashboard" aria-labelledby="accountName" hidden>
+            <section class="account-panel account-profile" aria-label="Dados da conta">
+                <div class="account-avatar" id="accountAvatar" aria-hidden="true">M</div>
+                <div class="account-profile-details">
+                    <p class="account-eyebrow">Olá,</p>
+                    <h2 id="accountName">Cliente</h2>
+                    <p id="accountEmail" class="account-detail"></p>
+                    <p id="accountPhone" class="account-detail">Carregando telefone...</p>
+                </div>
+                <button id="accountSignOutButton" class="account-sign-out" type="button">Sair da conta</button>
+                <p id="accountFeedback" class="account-feedback" role="status" aria-live="polite" hidden></p>
+            </section>
+
+            <section class="account-panel account-orders" aria-labelledby="accountOrdersTitle">
+                <div class="account-section-heading">
+                    <div>
+                        <p class="account-eyebrow">Seu histórico</p>
+                        <h2 id="accountOrdersTitle">Pedidos recentes</h2>
+                    </div>
+                    <span class="account-order-limit">Últimos 5</span>
+                </div>
+                <p id="accountOrdersFeedback" class="account-orders-feedback" role="status" aria-live="polite">Carregando pedidos...</p>
+                <div id="accountOrdersList" class="account-orders-list"></div>
+            </section>
+        </section>
+
+        <section id="accountError" class="account-panel account-error" role="alert" hidden>
+            <h2>Não foi possível carregar sua conta</h2>
+            <p>Tente novamente em instantes ou volte ao cardápio.</p>
+            <a class="account-button" href="/index.html">Voltar ao cardápio</a>
+        </section>
+    </main>
+
+    <nav class="mobile-bottom-nav" aria-label="Navegação inferior">
+        <a class="mobile-bottom-nav-link" href="/index.html">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+            </svg>
+            <span>Início</span>
+        </a>
+        <a class="mobile-bottom-nav-link" href="/rastreio.html">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M6 3.5A2.5 2.5 0 0 1 8.5 1h7A2.5 2.5 0 0 1 18 3.5V22l-3-2-3 2-3-2-3 2z"/>
+                <path d="M9 7h6M9 11h6M9 15h3"/>
+            </svg>
+            <span>Pedidos</span>
+        </a>
+        <a class="mobile-bottom-nav-link is-active" href="/conta.html" aria-current="page">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M4 21a8 8 0 0 1 16 0z"/>
+            </svg>
+            <span>Conta</span>
+        </a>
+    </nav>
+
+    <script type="module" src="/javascript/conta.js"></script>
+</body>
+</html>

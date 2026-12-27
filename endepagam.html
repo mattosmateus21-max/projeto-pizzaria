@@ -7,7 +7,12 @@
     <title>Endereço e Formas de Pagamentos</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
     <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/mobile-navigation.css">
     <link rel="shortcut icon" href="imagens/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="/imagens/icon-192.png">
+    <meta name="theme-color" id="theme-color-meta" content=" #1e4a57">
 </head>
 <body>
     <header class="checkout-header">
@@ -26,7 +31,7 @@
                 <h2 id="selectedProductName">Produto selecionado</h2>
                 <p id="selectedProductDesc" class="summary-description"></p>
                 <p class="price" id="selectedProductPrice"></p>
-                <p id="selectedProductDeliveryFee" class="summary-description hidden">Taxa de entrega: R$ 2,00 · estimativa de 30 a 45 minutos.</p>
+                <p id="selectedProductDeliveryFee" class="summary-description hidden">Taxa de entrega: calculada conforme a área · estimativa de 30 a 45 minutos.</p>
                 <button id="removeProductButton" type="button" class="btn btn-outline-secondary hidden">Remover item</button>
             </div>
         </section>
@@ -53,7 +58,7 @@
                 Subtotal: <span id="cartSubtotal">R$ 0,00</span>
             </div>
             <div id="cartDeliveryFeeRow" class="cart-total hidden">
-                Taxa de entrega: <span id="cartDeliveryFee">R$ 2,00</span>
+                Taxa de entrega: <span id="cartDeliveryFee">R$ 8,00</span>
             </div>
             <div class="cart-total">
                 Total: <span id="cartTotal">R$ 0,00</span>
@@ -61,6 +66,22 @@
         </section>
         <section id="couponSection" class="checkout-summary card">
             <h2 class="h5">Cupom de desconto</h2>
+            <section id="availableCoupons" class="available-coupons" data-coupon-mode="apply" aria-labelledby="availableCouponsTitle" hidden>
+                <details class="available-coupons-details">
+                    <summary class="available-coupons-toggle">
+                        <span class="available-coupons-icon" aria-hidden="true">%</span>
+                        <span class="available-coupons-label">
+                            <span id="availableCouponsTitle">Escolher cupom disponível</span>
+                            <span id="availableCouponsCount" class="available-coupons-count"></span>
+                        </span>
+                        <span class="available-coupons-arrow" aria-hidden="true">⌄</span>
+                    </summary>
+                    <div class="available-coupons-content">
+                        <div id="availableCouponsList" class="available-coupons-list"></div>
+                        <p id="availableCouponsFeedback" class="available-coupons-feedback" role="status" aria-live="polite"></p>
+                    </div>
+                </details>
+            </section>
             <div class="d-flex flex-wrap gap-2">
                 <label class="visually-hidden" for="couponInput">Código do cupom</label>
                 <input id="couponInput" class="form-control" type="text" maxlength="32" autocomplete="off" placeholder="Digite o código">
@@ -93,7 +114,7 @@
                 </label>
             </div>
             <p id="deliveryDetails" class="delivery-details" aria-live="polite">
-                Delivery: taxa de R$ 2,00 · estimativa de 30 a 45 minutos.
+                Delivery: Área Roxa R$ 8,00 · Área Rosa R$ 15,00 · estimativa de 30 a 45 minutos.
             </p>
 
             <section id="checkoutFormCard" class="checkout-form-card hidden">
@@ -108,6 +129,62 @@
                         <input type="text" id="sobrenome" name="sobrenome" placeholder="Sobrenome" required>
                     </div>
                     <div id="addressFields">
+                        <div id="bloco-localizacao-zona" class="mb-3 p-3 border rounded bg-light">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <label class="form-label fw-bold mb-0">Confirme o ponto de entrega no mapa:</label>
+        <button type="button" id="btn-usar-gps" class="btn btn-sm btn-outline-danger">
+            📍 Usar minha localização atual
+        </button>
+    </div>
+
+    <div class="input-group input-group-sm mb-2">
+        <input
+            type="text"
+            id="busca-endereco-mapa"
+            class="form-control"
+            placeholder="Digite sua rua ou ponto de referência em Garanhuns..."
+            autocomplete="off"
+        >
+        <button type="button" id="btn-buscar-endereco" class="btn btn-danger">
+            Buscar no mapa
+        </button>
+    </div>
+
+    <p class="small text-muted mb-2">
+        Busque sua rua, toque no mapa ou arraste o pino azul para a frente da sua casa (Área Roxa: R$ 8,00 | Área Rosa: R$ 15,00).
+    </p>
+
+    <div id="mapa-entrega-zona" style="height: 260px; width: 100%; border-radius: 8px; z-index: 1;"></div>
+    <p id="status-endereco-mapa" class="small text-muted mt-2 mb-0" role="status" aria-live="polite" hidden></p>
+    <p id="status-taxa-zona" class="small fw-bold mt-2 mb-2"></p>
+
+    <div class="mt-2">
+        <label for="select-bairro-zona" class="form-label small mb-1">Ou selecione sua região/bairro:</label>
+        <select id="select-bairro-zona" class="form-select form-select-sm">
+            <option value="">Selecione caso não consiga marcar no mapa...</option>
+            <optgroup label="Linha Roxa — R$ 8,00">
+                <option value="Centro / Santo Antônio" data-zona="Linha Roxa" data-taxa="8.00">Centro / Santo Antônio (R$ 8,00)</option>
+                <option value="Heliópolis" data-zona="Linha Roxa" data-taxa="8.00">Heliópolis (R$ 8,00)</option>
+                <option value="Novo Heliópolis" data-zona="Linha Roxa" data-taxa="8.00">Novo Heliópolis (R$ 8,00)</option>
+                <option value="Boa Vista" data-zona="Linha Roxa" data-taxa="8.00">Boa Vista (R$ 8,00)</option>
+                <option value="Aluísio Pinto" data-zona="Linha Roxa" data-taxa="8.00">Aluísio Pinto (R$ 8,00)</option>
+                <option value="Magano" data-zona="Linha Roxa" data-taxa="8.00">Magano (R$ 8,00)</option>
+                <option value="Dom Hélder Câmara (Cohab 3)" data-zona="Linha Roxa" data-taxa="8.00">Dom Hélder Câmara / Cohab 3 (R$ 8,00)</option>
+                <option value="José Maria Dourado (Brahma)" data-zona="Linha Roxa" data-taxa="8.00">José Maria Dourado / Brahma (R$ 8,00)</option>
+                <option value="Cohab 1 / Cidade das Flores" data-zona="Linha Roxa" data-taxa="8.00">Cohab 1 / Cidade das Flores (R$ 8,00)</option>
+                <option value="Cohab 2" data-zona="Linha Roxa" data-taxa="8.00">Cohab 2 (R$ 8,00)</option>
+                <option value="Portal das Colinas / Cond. Alameda" data-zona="Linha Roxa" data-taxa="8.00">Portal das Colinas / Cond. Alameda (R$ 8,00)</option>
+            </optgroup>
+            <optgroup label="Linha Rosa — R$ 15,00">
+                <option value="Unilever / Mirante Cristo (Anel Externo)" data-zona="Linha Rosa" data-taxa="15.00">Unilever / Mirante Cristo (R$ 15,00)</option>
+                <option value="Fábrica Nestlé / Saída Brejão" data-zona="Linha Rosa" data-taxa="15.00">Fábrica Nestlé / Saída Brejão (R$ 15,00)</option>
+                <option value="Curvas dos Rios (Sentido São João)" data-zona="Linha Rosa" data-taxa="15.00">Curvas dos Rios - Sentido São João (R$ 15,00)</option>
+                <option value="Fazenda Lago São Francisco" data-zona="Linha Rosa" data-taxa="15.00">Fazenda Lago São Francisco (R$ 15,00)</option>
+            </optgroup>
+        </select>
+    </div>
+</div>
+
                         <div class="field-row">
                             <label for="rua">Rua</label>
                             <input type="text" id="rua" name="rua" placeholder="Rua">
@@ -120,7 +197,7 @@
                             <label for="bairro">Bairro</label>
                             <input type="text" id="bairro" name="bairro" placeholder="Bairro">
                         </div>
-                         <div class="field-row">
+                        <div class="field-row">
                             <label for="referencia">Referência (opcional)</label>
                             <input type="text" id="referencia" name="referencia" maxlength="120" placeholder="Ex.: portão azul, casa ao lado da praça">
                         </div>
@@ -130,22 +207,29 @@
                         <input type="text" id="contato" name="contato" placeholder="Contato" required>
                     </div>
 
-                    <div class="payment-card">
+                        <div class="payment-card">
                         <h2>Formas de Pagamento</h2>
                         <div class="payment-list">
-                            <label class="payment-option">
-                                <input type="radio" id="dinheiro" name="pagamentos" value="À vista" checked>
-                                <span>À Vista</span>
-                            </label>
-                            <label class="payment-option">
-                                <input type="radio" id="cartao" name="pagamentos" value="Cartão">
-                                <span>Cartão</span>
-                            </label>
-                            <label class="payment-option">
-                                <input type="radio" id="pix" name="pagamentos" value="Pix">
-                                <span>Pix</span>
-                            </label>
+                        <label class="payment-option">
+                        <input type="radio" id="dinheiro" name="pagamentos" value="À vista" checked>
+                        <span>À Vista</span>
+                        </label>
+                        <label class="payment-option">
+                        <input type="radio" id="cartao" name="pagamentos" value="Cartão">
+                        <span>Cartão</span>
+                        </label>
+                        <label class="payment-option">
+                        <input type="radio" id="pix" name="pagamentos" value="Pix">
+                        <span>Pix</span>
+                        </label>
                         </div>
+
+                        <div id="trocoContainer" class="mt-3">
+                        <label for="trocoPara" class="form-label fw-bold mb-1">Precisa de troco?</label>
+                        <input type="number" id="trocoPara" name="trocoPara" class="form-control" step="0.01" min="0" placeholder="Troco para quanto? Ex.: 100 (deixe vazio se não precisar)">
+                        <small class="text-muted">Preencha apenas se for pagar em dinheiro e precisar de troco.</small>
+                        </div>
+                    </div>
                     </div>
 
                     <button type="submit" class="btn btn-primary checkout-submit">Enviar pedido e acompanhar no WhatsApp</button>
@@ -161,6 +245,30 @@
         <p class="back-link"><a href="index.html">Voltar ao cardápio</a></p>
     </main>
 
+    <nav class="mobile-bottom-nav" aria-label="Navegação inferior">
+        <a class="mobile-bottom-nav-link" href="/index.html">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+            </svg>
+            <span>Início</span>
+        </a>
+        <a class="mobile-bottom-nav-link is-active" href="/rastreio.html" aria-current="page">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M6 3.5A2.5 2.5 0 0 1 8.5 1h7A2.5 2.5 0 0 1 18 3.5V22l-3-2-3 2-3-2-3 2z"/>
+                <path d="M9 7h6M9 11h6M9 15h3"/>
+            </svg>
+            <span>Pedidos</span>
+        </a>
+        <a class="mobile-bottom-nav-link" href="/conta.html">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M4 21a8 8 0 0 1 16 0z"/>
+            </svg>
+            <span>Conta</span>
+        </a>
+    </nav>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script type="module" src="/javascript/script.js" defer></script>
 </body>
 </html>

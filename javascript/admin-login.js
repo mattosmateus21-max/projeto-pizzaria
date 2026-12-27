@@ -1,12 +1,18 @@
 import { app, db } from './firebase.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js';
 import { get, ref } from 'https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js';
+import './tema.js';
 
 const auth = getAuth(app);
 const form = document.getElementById('adminLoginForm');
 const feedback = document.getElementById('loginFeedback');
 const button = document.getElementById('loginButton');
 
+/**
+ * Executa a rotina da função showFeedback, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} message Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function showFeedback(message) {
     feedback.textContent = message;
     feedback.hidden = false;

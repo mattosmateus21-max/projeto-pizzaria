@@ -1,3 +1,9 @@
+:root {
+    --cor-tema: #1e4a57;
+    --cor-tema-escuro: #153d1f;
+    --cor-tema-suave: rgba(27, 61, 38, 0.1);
+}
+
 body {
     background-color: #f4f6f9;
     font-family: Arial, sans-serif;
@@ -50,8 +56,8 @@ body {
 
 .kitchen-header {
     padding: 0;
-    border-bottom: 4px solid #dc3545;
-    background: linear-gradient(120deg, #17191c, #343a40);
+    border-bottom: 4px solid var(--cor-tema, #1e4a57);
+    background: linear-gradient(120deg, var(--cor-tema-escuro, #153d1f), var(--cor-tema, #1e4a57));
     box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.16);
 }
 
@@ -284,6 +290,59 @@ body {
     color: inherit;
     font-size: 1.35rem;
     line-height: 1;
+}
+
+.kitchen-share-dialog {
+    width: min(560px, calc(100vw - 2rem));
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 1rem;
+    background: transparent;
+}
+
+.kitchen-share-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.58);
+    backdrop-filter: blur(2px);
+}
+
+.kitchen-share-card {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1.25rem;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.25);
+}
+
+.kitchen-share-card h2,
+.kitchen-share-card p {
+    margin: 0;
+}
+
+.kitchen-share-card h2 {
+    font-size: 1.2rem;
+}
+
+.kitchen-share-card label {
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.kitchen-share-card textarea {
+    min-height: 7rem;
+    user-select: text;
+}
+
+.kitchen-share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.kitchen-share-actions .btn {
+    min-height: 44px;
 }
 
 .kitchen-confirm-dialog {
@@ -536,12 +595,17 @@ body {
 
 .command-add-form {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) 76px minmax(0, 1.2fr) auto;
+    grid-template-columns: minmax(180px, 2fr) 72px minmax(100px, 1fr) minmax(100px, 1fr);
     grid-template-areas:
         "title title title title"
-        "product-label quantity-label border-label ."
-        "product quantity border add";
-    gap: 0.5rem;
+        "product-search product-search product-search product-search"
+        "product-label quantity-label size-label border-label"
+        "product quantity size border"
+        "customization customization customization customization"
+        "preview preview preview preview"
+        "add add add add";
+    gap: 0.5rem 0.65rem;
+    align-items: end;
     margin-top: 1rem;
     padding: 1rem;
     border: 1px solid #f1c1c5;
@@ -549,9 +613,22 @@ body {
     background: #fff8f8;
 }
 
+.order-add-product .command-add-form {
+    grid-template-columns: minmax(180px, 1fr) 92px;
+    grid-template-areas:
+        "product-label quantity-label"
+        "product quantity"
+        "add add";
+}
+
 .command-create-form {
     display: grid;
-    grid-template-columns: minmax(110px, 0.8fr) minmax(180px, 2fr) 100px minmax(130px, 1fr) auto;
+    grid-template-columns: minmax(110px, 0.8fr) minmax(180px, 1.25fr) minmax(180px, 1.5fr) minmax(110px, 0.8fr) minmax(76px, 0.45fr);
+    grid-template-areas:
+        "title title title title title"
+        "mesa search product size quantity"
+        "customization customization customization customization customization"
+        "preview preview preview submit submit";
     gap: 0.5rem;
     align-items: end;
     margin-bottom: 1rem;
@@ -569,6 +646,7 @@ body {
 .command-create-field {
     display: grid;
     gap: 0.25rem;
+    min-width: 0;
 }
 
 .command-create-field label {
@@ -578,11 +656,175 @@ body {
 }
 
 .command-create-product {
-    grid-column: 2;
+    grid-area: product;
 }
 
-.command-create-crust {
-    grid-column: 4;
+.command-create-search {
+    grid-area: search;
+}
+
+.command-create-mesa {
+    grid-area: mesa;
+}
+
+.command-size-field {
+    display: grid;
+    grid-area: size;
+    gap: 0.25rem;
+    margin-top: 0.65rem;
+}
+
+.command-create-quantity {
+    grid-area: quantity;
+}
+
+.command-create-form > .command-customization {
+    grid-area: customization;
+}
+
+.command-create-form > .command-price-preview {
+    grid-area: preview;
+    align-self: center;
+}
+
+.command-create-form > .command-create-submit {
+    grid-area: submit;
+    min-height: 44px;
+}
+
+.command-size-field[hidden] {
+    display: none;
+}
+
+.command-size-field label {
+    color: #495057;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.command-product-search-field {
+    display: grid;
+    grid-area: product-search;
+    gap: 0.25rem;
+}
+
+.command-create-product {
+    min-width: 0;
+}
+
+.command-product-search {
+    min-height: 42px;
+}
+
+.command-product-search-empty {
+    margin: 0;
+    color: #842029;
+    font-size: 0.82rem;
+}
+
+.command-add-collapsible {
+    margin-top: 0.85rem;
+    border: 1px solid #f1c1c5;
+    border-radius: 0.75rem;
+    background: #fff8f8;
+}
+
+.command-add-collapsible > summary,
+.command-customization > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding: 0.65rem 0.85rem;
+    color: #842029;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+}
+
+.command-add-collapsible > summary::-webkit-details-marker,
+.command-customization > summary::-webkit-details-marker {
+    display: none;
+}
+
+.command-add-collapsible > summary::after,
+.command-customization > summary::after {
+    content: "+";
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+.command-add-collapsible[open] > summary::after,
+.command-customization[open] > summary::after {
+    content: "−";
+}
+
+.command-add-collapsible[open] > summary {
+    border-bottom: 1px solid #f1c1c5;
+}
+
+.command-add-collapsible .command-add-form {
+    margin-top: 0;
+    border: 0;
+    border-radius: 0 0 0.75rem 0.75rem;
+}
+
+.command-customization {
+    grid-column: 1 / -1;
+    min-width: 0;
+    border: 1px solid #dee2e6;
+    border-radius: 0.65rem;
+    background: #fff;
+}
+
+.command-customization[hidden] {
+    display: none;
+}
+
+.command-customization > summary {
+    color: #495057;
+    font-size: 0.9rem;
+}
+
+.command-customization > summary span {
+    margin-left: auto;
+    color: #6c757d;
+    font-size: 0.8rem;
+    font-weight: 400;
+}
+
+.command-customization-content {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    padding: 0.75rem;
+    border-top: 1px solid #dee2e6;
+}
+
+.command-customization-content .command-flavor-fields,
+.command-customization-content .command-add-extras,
+.command-customization-content .command-add-note,
+.command-customization-content .command-create-note {
+    grid-column: 1 / -1;
+}
+
+.command-customization-content .command-create-crust,
+.command-customization-content .command-add-crust-field {
+    display: grid;
+    gap: 0.25rem;
+}
+
+.command-price-preview {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #343a40;
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.command-create-submit {
+    grid-column: 1 / -1;
 }
 
 .command-create-extras,
@@ -628,6 +870,7 @@ body {
     color: #495057;
     font-size: 0.8rem;
     font-weight: 600;
+    white-space: nowrap;
 }
 
 .command-add-product-label {
@@ -636,6 +879,10 @@ body {
 
 .command-add-product {
     grid-area: product;
+}
+
+.command-size-field {
+    grid-area: size;
 }
 
 .command-add-quantity-label {
@@ -733,6 +980,7 @@ body {
 .command-add-submit {
     grid-area: add;
     align-self: end;
+    width: 100%;
 }
 
 .command-add-form .form-select,
@@ -955,6 +1203,30 @@ body {
     border-radius: 0.9rem;
 }
 
+.quick-order-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.quick-order-filters .btn {
+    min-height: 44px;
+}
+
+.quick-order-filters .btn.is-active {
+    background: #495057;
+    color: #fff;
+}
+
+.order-card.order-wait-warning {
+    box-shadow: inset 4px 0 #d99500, 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075) !important;
+}
+
+.order-card.order-wait-late {
+    box-shadow: inset 4px 0 #c22535, 0 0.25rem 0.8rem rgba(194, 37, 53, 0.2) !important;
+}
+
 .order-card-new {
     border: 2px solid #dc3545 !important;
     box-shadow: 0 0.5rem 1.25rem rgba(220, 53, 69, 0.2) !important;
@@ -1010,6 +1282,79 @@ body {
     font-size: 1rem;
 }
 
+.order-details,
+.order-add-product {
+    margin: 0.85rem 0;
+    border: 1px solid #dee2e6;
+    border-radius: 0.65rem;
+    background: #fff;
+}
+
+.order-details > summary,
+.order-add-product > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding: 0.65rem 0.85rem;
+    color: #343a40;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+}
+
+.order-details > summary::-webkit-details-marker,
+.order-add-product > summary::-webkit-details-marker {
+    display: none;
+}
+
+.order-details > summary::after,
+.order-add-product > summary::after {
+    content: "+";
+    color: var(--cor-tema, #1e4a57);
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+.order-details[open] > summary::after,
+.order-add-product[open] > summary::after {
+    content: "−";
+}
+
+.order-details-content {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0 0.85rem 0.85rem;
+}
+
+.order-details-content > p {
+    margin: 0;
+}
+
+.order-add-product[open] > summary {
+    border-bottom: 1px solid #dee2e6;
+}
+
+.order-add-product .command-add-form {
+    margin: 0;
+    border: 0;
+    border-radius: 0 0 0.65rem 0.65rem;
+    background: #fff8f8;
+    grid-template-columns: minmax(180px, 1fr) 92px;
+    grid-template-areas:
+        "product-label quantity-label"
+        "product quantity"
+        "add add";
+}
+
+.order-payment-control {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border-radius: 0.65rem;
+    background: #f8f9fa;
+}
+
 .order-contact-details {
     display: grid;
     gap: 0.35rem;
@@ -1063,6 +1408,31 @@ body {
     .active-order-search-field,
     .active-order-filters .btn {
         grid-column: 1 / -1;
+    }
+
+    .command-add-form {
+        grid-template-columns: minmax(0, 1fr) 72px;
+        grid-template-areas:
+            "title title"
+            "product-search product-search"
+            "product-label product-label"
+            "product product"
+            "size-label size-label"
+            "size size"
+            "quantity-label border-label"
+            "quantity border"
+            "customization customization"
+            "preview preview"
+            "add add";
+    }
+
+    .order-add-product .command-add-form {
+        grid-template-areas:
+            "product-label product-label"
+            "product product"
+            "quantity-label border-label"
+            "quantity border"
+            "add add";
     }
 }
 
@@ -1127,10 +1497,28 @@ body {
         grid-template-columns: 1fr;
     }
 
+    .kitchen-share-actions {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+
     .command-add-form {
         grid-template-columns: minmax(0, 1fr) 72px;
         grid-template-areas:
             "title title"
+            "product-search product-search"
+            "product-label product-label"
+            "product product"
+            "size-label size-label"
+            "size size"
+            "quantity-label border-label"
+            "quantity border"
+            "customization customization"
+            "add add";
+    }
+
+    .order-add-product .command-add-form {
+        grid-template-areas:
             "product-label product-label"
             "product product"
             "quantity-label border-label"
@@ -1139,7 +1527,17 @@ body {
     }
 
     .command-create-form {
-        grid-template-columns: minmax(0, 1fr) 72px;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "title"
+            "mesa"
+            "search"
+            "product"
+            "size"
+            "quantity"
+            "customization"
+            "preview"
+            "submit";
     }
 
     .command-create-form .command-add-title,
@@ -1148,8 +1546,15 @@ body {
         grid-column: 1 / -1;
     }
 
-    .command-create-crust {
-        grid-column: 2;
+    .command-customization-content {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .command-customization-content .command-flavor-fields,
+    .command-customization-content .command-add-extras,
+    .command-customization-content .command-add-note,
+    .command-customization-content .command-create-note {
+        grid-column: auto;
     }
 
     .command-add-title {
@@ -1179,4 +1584,55 @@ body {
         scroll-behavior: auto !important;
         transition-duration: 0.01ms !important;
     }
+}
+/* theme test*/
+/* Cabeçalho do painel da cozinha */
+.kitchen-header {
+    background-color: var(--cor-tema-escuro, var(--cor-tema, #212529)) !important;
+}
+
+/* Aba ativa (Pedidos ativos / Comandas / Histórico / Caixa) */
+.kitchen-nav-tabs .tab-btn.active {
+    color: var(--cor-tema, #1e4a57);
+    border-bottom-color: var(--cor-tema, #1e4a57);
+}
+
+/* Botões principais e estados de hover/focus/active */
+.btn-danger,
+.btn-primary {
+    background-color: var(--cor-tema, #1e4a57) !important;
+    border-color: var(--cor-tema, #1e4a57) !important;
+}
+
+.btn-danger:hover,
+.btn-danger:focus,
+.btn-danger:active,
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-primary:active {
+    background-color: var(--cor-tema-escuro, var(--cor-tema, #153d1f)) !important;
+    border-color: var(--cor-tema-escuro, var(--cor-tema, #153d1f)) !important;
+    color: #fff !important;
+}
+
+.btn-outline-danger {
+    color: var(--cor-tema, #1e4a57) !important;
+    border-color: var(--cor-tema, #1e4a57) !important;
+}
+
+.btn-outline-danger:hover,
+.btn-outline-danger:focus,
+.btn-outline-danger:active {
+    background-color: var(--cor-tema, #1e4a57) !important;
+    border-color: var(--cor-tema, #1e4a57) !important;
+    color: #fff !important;
+}
+
+/* Spinner de carregamento e borda do login da equipe */
+.spinner-border.text-danger {
+    color: var(--cor-tema, #1e4a57) !important;
+}
+
+.kitchen-login-card {
+    border-top: 4px solid var(--cor-tema, #1e4a57);
 }

@@ -4,7 +4,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
         ".write": "auth != null && auth.uid == $uid",
-        ".validate": "newData.hasChildren(['email', 'telefone', 'atualizadoEm'])",
+        ".validate": "newData.hasChildren(['email', 'telefone', 'atualizadoEm', 'termosVersao', 'termosAceitoEm'])",
         "email": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 254"
         },
@@ -13,6 +13,12 @@
         },
         "atualizadoEm": {
           ".validate": "newData.isNumber()"
+        },
+        "termosVersao": {
+          ".validate": "newData.isString() && newData.val() == '2026-12-18'"
+        },
+        "termosAceitoEm": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
         },
         "$other": {
           ".validate": false
@@ -30,7 +36,8 @@
       }
     },
     "pedidos": {
-      ".read": "auth != null && root.child('funcionarios').child(auth.uid).val() == true",
+      ".read": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (auth != null && auth.token.email_verified == true && query.orderByChild == 'clienteUid' && query.equalTo == auth.uid)",
+      ".indexOn": ["clienteUid"],
       "$pedidoId": {
         ".read": "auth != null && root.child('funcionarios').child(auth.uid).val() == true",
         ".write": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (auth != null && auth.token.email_verified == true && auth.uid == newData.child('clienteUid').val() && root.child('clientes').child(auth.uid).child('telefone').isString() && $pedidoId.matches(/^[A-Za-z0-9_-]{20}$/) && !data.exists() && newData.exists() && newData.child('status').val() == 'Recebido')",
@@ -58,6 +65,15 @@
         },
         "taxaEntrega": {
           ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000)"
+        },
+        "zonaEntrega": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length > 0 && newData.val().length <= 60)"
+        },
+        "localizacaoMaps": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length <= 200)"
+        },
+        "trocoPara": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000)"
         },
         "mesa": {
           ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isString() && newData.val().length <= 12)"
@@ -151,6 +167,9 @@
         "total": {
           ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isNumber() && newData.val() > 0 && newData.val() <= 1000000)"
         },
+        "trocoPara": {
+          ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || (newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000)"
+        },
         "timestamp": {
           ".validate": "(auth != null && root.child('funcionarios').child(auth.uid).val() == true) || newData.isNumber()"
         },
@@ -193,6 +212,10 @@
     },
     "configuracoes": {
       ".read": true,
+      ".write": "auth != null && root.child('administradores').child(auth.uid).val() == true"
+    },
+    "logsAdministrativos": {
+      ".read": "auth != null && root.child('administradores').child(auth.uid).val() == true",
       ".write": "auth != null && root.child('administradores').child(auth.uid).val() == true"
     }
   }

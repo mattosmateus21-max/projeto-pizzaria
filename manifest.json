@@ -1,0 +1,25 @@
+{
+  "name": "Matos'Soft",
+  "short_name": "Matos'Soft",
+  "id": "/",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "description": "Cardápio online e pedidos da Matos'Soft.",
+  "background_color": "#1b3d26",
+  "theme_color": "#1b3d26",
+  "icons": [
+    {
+      "src": "/imagens/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/imagens/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

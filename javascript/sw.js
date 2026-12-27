@@ -1,105 +1,93 @@
-// Define o nome do cache e os arquivos que serão armazenados para o funcionamento offline.
-const CACHE_NAME = 'Projeto-Pizzaria-cache-v3.14';
+const CACHE_NAME = 'Matos-Soft-v1.0.17';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
-  '/css/style.css',
-  '/javascript/script.js',
-  '/javascript/firebase.js',
+  '/conta.html',
   '/login.html',
-  '/javascript/customer-auth.js',
   '/endepagam.html',
   '/rastreio.html',
-];
-const NETWORK_FIRST_PATHS = new Set([
-  '/',
-  '/index.html',
+  '/manifest.json',
+  '/manifest-cozinha.json',
   '/admin.html',
   '/admin-login.html',
+  '/html/cozinha.html',
+  '/termos.html',
+  '/privacidade.html',
+  '/imagens/favicon.ico',
+  '/imagens/icon-192.png',
+  '/imagens/icon-512.png',
+  '/imagens/logo-teste.png',
+  '/css/account.css',
+  '/css/admin.css',
+  '/css/cozinha.css',
+  '/css/legal.css',
+  '/css/mobile-navigation.css',
+  '/css/rastreio.css',
+  '/css/style.css',
   '/javascript/admin.js',
   '/javascript/admin-login.js',
-  '/javascript/script.js',
+  '/javascript/conta.js',
+  '/javascript/cozinha.js',
   '/javascript/customer-auth.js',
-  '/javascript/firebase.js',
+  '/javascript/entrega-zona.js',
   '/javascript/firebase-config.local.js',
-]);
+  '/javascript/firebase.js',
+  '/javascript/pwa-aviso.js',
+  '/javascript/rastreio.js',
+  '/javascript/script.js',
+  '/javascript/tema.js'
+];
 
-// Armazena os recursos listados no cache quando o Service Worker é instalado.
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(ASSETS_TO_CACHE))
-      .then(() => self.skipWaiting())
-  );
-});
-
-// Remove caches antigos e ativa o novo Service Worker quando ele entra em funcionamento.
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(keys => {
-      return Promise.all(
-        keys.map(key => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
-  );
-});
-
-// Tenta responder com o cache primeiro e, se não houver, busca na rede.
-self.addEventListener('fetch', event => {
-  const requestUrl = new URL(event.request.url);
-  if (requestUrl.protocol !== 'http:' && requestUrl.protocol !== 'https:') {
-    return;
-  }
-  if (requestUrl.origin !== self.location.origin) {
-    return;
-  }
-  if (event.request.method !== 'GET') {
-    return;
-  }
-
-  if (NETWORK_FIRST_PATHS.has(requestUrl.pathname)) {
-    event.respondWith(
-      (async () => {
-        try {
-          const networkResponse = await fetch(event.request);
-          if (networkResponse.ok && event.request.destination !== 'document') {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put(event.request, networkResponse.clone());
-          }
-          return networkResponse;
-        } catch (error) {
-          const cachedResponse = await caches.match(event.request);
-          if (cachedResponse) return cachedResponse;
-          throw error;
-        }
-      })()
-    );
-    return;
-  }
-
-  event.respondWith(
-    (async () => {
-      const cachedResponse = await caches.match(event.request);
-      if (cachedResponse) return cachedResponse;
-
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const requiredAssets = ['/index.html', '/javascript/script.js'];
+    await Promise.all(requiredAssets.map(path => cache.add(new Request(path, { cache: 'reload' }))));
+    await Promise.all(ASSETS_TO_CACHE.filter(path => !requiredAssets.includes(path)).map(async path => {
       try {
-        const networkResponse = await fetch(event.request);
-        if (networkResponse.ok && event.request.destination !== 'document') {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(event.request, networkResponse.clone());
-        }
-        return networkResponse;
+        await cache.add(new Request(path, { cache: 'reload' }));
       } catch (error) {
-        if (event.request.mode === 'navigate') {
-          const offlinePage = await caches.match('/');
-          if (offlinePage) return offlinePage;
-        }
-        throw error;
+        console.warn(`Não foi possível armazenar ${path} para uso offline:`, error);
       }
-    })()
-  );
+    }));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter(key => key.startsWith('Matos-Soft-') && key !== CACHE_NAME)
+      .map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:')
+      || url.origin !== self.location.origin || request.method !== 'GET') return;
+
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(request, { cache: 'no-cache' });
+      if (response.ok && (request.destination !== 'document' || ASSETS_TO_CACHE.includes(url.pathname))) {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(request.mode === 'navigate' ? url.pathname : request, response.clone());
+        } catch (error) {
+          console.warn('Não foi possível atualizar o cache:', request.url, error);
+        }
+      }
+      return response;
+    } catch (error) {
+      const cache = await caches.open(CACHE_NAME);
+      const cachedResponse = await cache.match(request)
+        || (request.mode === 'navigate' ? await cache.match(url.pathname) : undefined);
+      if (cachedResponse) return cachedResponse;
+      throw error;
+    }
+  })());
 });

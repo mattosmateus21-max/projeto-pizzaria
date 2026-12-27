@@ -1,23 +1,60 @@
 // O ID da URL é a chave aleatória do registro mínimo de rastreamento.
 import { db } from './firebase.js';
 import { ref, onValue } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
+import './tema.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 const pedidoId = urlParams.get('id');
-const chavePix = '+5587991683831';
+const chavePix = '407.967.014-15';
+
+function mostrarOrientacaoRastreio() {
+    const help = document.getElementById('trackingLinkHelp');
+    const details = document.getElementById('trackingDetails');
+    if (help) help.hidden = false;
+    if (details) details.hidden = true;
+}
+
+function atualizarEtapas(status, timeline) {
+    if (!timeline) return;
+    const indices = {
+        'Recebido': 0,
+        'Em preparação': 1,
+        'Pronto / Retirada': 2,
+        'Pronto / Consumir no local': 2,
+        'Saiu para entrega': 2
+    };
+    const index = Object.prototype.hasOwnProperty.call(indices, status) ? indices[status] : undefined;
+    const final = timeline.querySelector('#orderTimelineFinal');
+    final.textContent = index === 2 ? status : 'Pronto ou em entrega';
+    timeline.hidden = false;
+    timeline.classList.toggle('is-cancelled', status === 'Cancelado');
+    timeline.querySelectorAll('li').forEach((step, stepIndex) => {
+        step.classList.toggle('is-complete', Number.isInteger(index) && stepIndex < index);
+        step.classList.toggle('is-current', stepIndex === index);
+        if (stepIndex === index) step.setAttribute('aria-current', 'step');
+        else step.removeAttribute('aria-current');
+    });
+}
 
 if (!pedidoId || !/^[A-Za-z0-9_-]{20}$/.test(pedidoId)) {
-    alert('Link de rastreio inválido ou incompleto.');
-    window.location.href = '/index.html';
+    mostrarOrientacaoRastreio();
 } else {
     iniciarRastreio(pedidoId);
 }
 
+// Teste de tema
+
+/**
+ * Executa a rotina da função iniciarRastreio, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} chavePedido Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function iniciarRastreio(chavePedido) {
     const numeroPedido = document.getElementById('num-pedido');
     const statusTexto = document.getElementById('status-texto');
     const detalhesPedido = document.getElementById('detalhes-pedido');
     const barra = document.getElementById('barra-progresso');
+    const timeline = document.getElementById('orderTimeline');
     const whatsappButton = document.getElementById('sendOrderWhatsApp');
     const pixSection = document.getElementById('pixPaymentSection');
     const pixKeyInput = document.getElementById('pixKey');
@@ -69,12 +106,16 @@ function iniciarRastreio(chavePedido) {
             numeroPedido.innerText = '';
             statusTexto.innerText = 'Pedido não encontrado no sistema.';
             detalhesPedido.innerText = 'Confira o link ou entre em contato com a pizzaria.';
+            if (timeline) timeline.hidden = true;
+            barra.parentElement.hidden = true;
+            pixSection?.classList.add('d-none');
             return;
         }
 
         numeroPedido.innerText = `Pedido ${rastreio.id || ''}`;
         const status = rastreio.status || 'Recebido';
         statusTexto.innerText = status;
+        atualizarEtapas(status, timeline);
         if (pixSection && pixAmount && rastreio.pagamento === 'Pix') {
             pixSection.classList.remove('d-none');
             pixAmount.textContent = Number.isFinite(rastreio.total)
@@ -116,7 +157,12 @@ function iniciarRastreio(chavePedido) {
                 texto: 'Pedido Cancelado'
             }
         };
-        const estado = estados[status] || estados.Recebido;
+        const estado = (Object.prototype.hasOwnProperty.call(estados, status) && estados[status]) || {
+            progresso: 0,
+            classe: 'progress-bar bg-secondary fw-bold',
+            texto: 'Status não reconhecido'
+        };
+        barra.parentElement.hidden = !Object.prototype.hasOwnProperty.call(estados, status);
         barra.style.width = `${estado.progresso}%`;
         barra.setAttribute('aria-valuenow', String(estado.progresso));
         barra.className = estado.classe;
@@ -127,5 +173,8 @@ function iniciarRastreio(chavePedido) {
         console.error('Erro ao acompanhar pedido:', error);
         statusTexto.innerText = 'Não foi possível carregar o pedido. Verifique o link e tente novamente.';
         detalhesPedido.innerText = '';
+        if (timeline) timeline.hidden = true;
+        barra.parentElement.hidden = true;
+        pixSection?.classList.add('d-none');
     });
 }

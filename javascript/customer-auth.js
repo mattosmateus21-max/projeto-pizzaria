@@ -14,6 +14,7 @@ import {
     updateProfile
 } from 'https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js';
 import { get, ref, set } from 'https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js';
+import './tema.js';
 
 const auth = getAuth(app);
 const loginForm = document.getElementById('customerLoginForm');
@@ -29,15 +30,27 @@ const title = document.getElementById('accountTitle');
 const description = document.getElementById('accountDescription');
 const switchText = document.getElementById('accountSwitchText');
 const switchButton = document.getElementById('accountSwitchButton');
+const TERMS_VERSION = '2026-12-18';
 let showingRegister = false;
 let completingGoogleProfile = false;
 
+/**
+ * Executa a rotina da função showFeedback, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} message Dado utilizado pela função.
+ * @param {unknown} isError Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function showFeedback(message, isError = true) {
     feedback.textContent = message;
     feedback.hidden = false;
     feedback.classList.toggle('is-error', isError);
 }
 
+/**
+ * Executa a rotina da função getErrorMessage, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} error Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function getErrorMessage(error) {
     if (error.code === 'auth/email-already-in-use') return 'Este e-mail já possui uma conta. Entre com sua senha.';
     if (error.code === 'auth/invalid-email') return 'Informe um endereço de e-mail válido.';
@@ -55,10 +68,19 @@ function getErrorMessage(error) {
     return 'Não foi possível concluir. Confira os dados e tente novamente.';
 }
 
+/**
+ * Executa a rotina da função isDatabasePermissionError, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} error Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function isDatabasePermissionError(error) {
     return /PERMISSION_DENIED|permission-denied/i.test(`${error.code || ''} ${error.message || ''}`);
 }
 
+/**
+ * Executa a rotina da função signOutUnverifiedUser, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 async function signOutUnverifiedUser() {
     if (!auth.currentUser || auth.currentUser.emailVerified) return true;
     try {
@@ -70,11 +92,21 @@ async function signOutUnverifiedUser() {
     }
 }
 
+/**
+ * Executa a rotina da função continueToNextPage, responsável pela parte correspondente ao fluxo da aplicação.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function continueToNextPage() {
     const next = new URLSearchParams(window.location.search).get('next');
     window.location.replace(next === '/endepagam.html' ? next : '/index.html');
 }
 
+/**
+ * Executa a rotina da função setMode, responsável pela parte correspondente ao fluxo da aplicação.
+ * @param {unknown} register Dado utilizado pela função.
+ * @param {unknown} completeGoogleProfile Dado utilizado pela função.
+ * @returns {unknown} Resultado produzido pela execução da rotina.
+ */
 function setMode(register, completeGoogleProfile = false) {
     showingRegister = register;
     completingGoogleProfile = register && completeGoogleProfile;
@@ -241,6 +273,11 @@ resendVerificationButton.addEventListener('click', async () => {
 
 registerForm.addEventListener('submit', async event => {
     event.preventDefault();
+    if (!registerForm.checkValidity()) {
+        registerForm.reportValidity();
+        return;
+    }
+
     const button = document.getElementById('registerButton');
     button.disabled = true;
     feedback.hidden = true;
@@ -250,6 +287,7 @@ registerForm.addEventListener('submit', async event => {
         const name = document.getElementById('registerName').value.trim().replace(/\s+/g, ' ');
         const email = document.getElementById('registerEmail').value.trim();
         const telefone = document.getElementById('registerPhone').value.trim();
+        const acceptedAt = Date.now();
         const signedInUser = auth.currentUser;
         const user = signedInUser?.email?.toLowerCase() === email.toLowerCase()
             ? signedInUser
@@ -261,6 +299,13 @@ registerForm.addEventListener('submit', async event => {
         if (user.displayName !== name) {
             await updateProfile(user, { displayName: name });
         }
+        await set(ref(db, `clientes/${user.uid}`), {
+            email,
+            telefone,
+            atualizadoEm: acceptedAt,
+            termosVersao: TERMS_VERSION,
+            termosAceitoEm: acceptedAt
+        });
         if (!user.emailVerified) {
             try {
                 await sendEmailVerification(user);
@@ -269,11 +314,6 @@ registerForm.addEventListener('submit', async event => {
                 throw error;
             }
         }
-        await set(ref(db, `clientes/${user.uid}`), {
-            email,
-            telefone,
-            atualizadoEm: Date.now()
-        });
         if (!user.emailVerified) {
             await signOut(auth);
             setMode(false);
@@ -291,8 +331,8 @@ registerForm.addEventListener('submit', async event => {
             showFeedback(verificationEmailFailed
                 ? `A conta foi criada, mas o Firebase não conseguiu enviar o e-mail de confirmação. ${getErrorMessage(error)}`
                 : isDatabasePermissionError(error)
-                ? 'A conta foi criada, mas o Firebase bloqueou o salvamento do telefone. Publique as regras atualizadas do Realtime Database e tente novamente.'
-                : 'A conta foi criada, mas não foi possível concluir o cadastro do nome e telefone. Verifique sua conexão e tente novamente.');
+                ? 'A conta foi criada, mas o Firebase bloqueou o salvamento do perfil e do aceite dos termos. Publique as regras atualizadas do Realtime Database e tente novamente.'
+                : 'A conta foi criada, mas não foi possível concluir o cadastro e registrar o aceite dos termos. Verifique sua conexão e tente novamente.');
         } else {
             showFeedback(getErrorMessage(error));
         }
